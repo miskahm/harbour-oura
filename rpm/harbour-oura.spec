@@ -1,0 +1,55 @@
+Name:       harbour-oura
+Summary:    Private Oura Ring dashboard for Sailfish OS
+Version:    0.1.0
+Release:    1
+License:    MIT
+URL:        https://github.com/miskahm/harbour-oura
+Source0:    %{name}-%{version}.tar.bz2
+
+BuildRequires:  cmake
+BuildRequires:  gcc-c++
+BuildRequires:  pkgconfig(sailfishapp)
+BuildRequires:  pkgconfig(Qt5Core)
+BuildRequires:  pkgconfig(Qt5Qml)
+BuildRequires:  pkgconfig(Qt5Quick)
+BuildRequires:  pkgconfig(Qt5Network)
+
+# The Rust BLE helper is cross-built separately by build-helper.sh and ships
+# prebuilt in prebuilt/; CMake installs it to /usr/libexec/harbour-oura/.
+# Runtime deps of the helper (libdbus-1.so.3, etc.) are auto-detected by RPM.
+
+%description
+Native SailfishOS app that reads an Oura Ring directly over Bluetooth LE
+and shows a local health dashboard: sleep stages and scores, HRV, resting
+heart rate, skin temperature deviation, daily activity and hourly heart
+rate history. No Oura cloud account, no telemetry, no network calls beyond
+the local OS Bluetooth stack. Data stays on the device. Includes a demo
+mode with bundled sample data.
+
+%prep
+%setup -q -n %{name}-%{version}
+
+%build
+%cmake
+make %{?_smp_mflags}
+
+%install
+rm -rf %{buildroot}
+%cmake_install
+
+%files
+%defattr(-,root,root,-)
+%{_bindir}/%{name}
+%{_datadir}/%{name}/qml
+%{_datadir}/icons/hicolor/86x86/apps/%{name}.png
+%{_datadir}/icons/hicolor/108x108/apps/%{name}.png
+%{_datadir}/icons/hicolor/128x128/apps/%{name}.png
+%{_datadir}/icons/hicolor/172x172/apps/%{name}.png
+%{_datadir}/applications/%{name}.desktop
+%dir %{_libexecdir}/harbour-oura
+%{_libexecdir}/harbour-oura/oura-sailfish-helper
+
+%changelog
+* Thu Dec 24 2026 harbour-oura contributors <noreply@example.org> - 0.1.0-1
+- Initial Sailfish OS release: cloud-free Oura BLE sync (open_oura helper),
+  local dashboard (open_health summary), demo mode.

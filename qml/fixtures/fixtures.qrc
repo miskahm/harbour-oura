@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/fixtures">
+        <file>demo_summary.json</file>
+        <file>demo_hourly_hr.json</file>
+    </qresource>
+</RCC>

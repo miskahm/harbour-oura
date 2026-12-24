@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+    "third_party/open_oura/crates/oura-protocol",
+    "third_party/open_oura/crates/oura-link",
+    "third_party/open_oura/crates/oura-analysis",
+    "third_party/open_oura/crates/oura-store",
+    "third_party/open_health/crates/oura-summary",
+    "helper",
+]
+
+# Sailfish OS patch: skip the unconditional adapter.set_powered(true) in
+# bluez-async when the adapter is already powered (normal apps are denied
+# Powered writes by BlueZ on Sailfish OS).
+[patch.crates-io]
+bluez-async = { path = "third_party/bluez-async" }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Th0rgal/open_oura"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
