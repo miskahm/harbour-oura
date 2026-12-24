@@ -1,0 +1,73 @@
+#include <cstdio>
+
+#include <QDateTime>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QQmlContext>
+#include <QQuickView>
+#include <QScopedPointer>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QTimer>
+#include <sailfishapp.h>
+
+#include "ouracontroller.h"
+
+namespace {
+
+// Mirror qWarning/qInfo output into <AppDataLocation>/debug.log (harbour-ticker
+// pattern) while keeping stderr output for journald / adb logcat style capture.
+void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    static const QString path = OuraController::debugLogPath();
+    const char lvl = type == QtDebugMsg ? 'D'
+                   : type == QtInfoMsg ? 'I'
+                   : type == QtWarningMsg ? 'W'
+                   : type == QtCriticalMsg ? 'C'
+                   : 'F';
+
+    std::fprintf(stderr, "%c %s\n", lvl, msg.toLocal8Bit().constData());
+
+    QFile f(path);
+    if (f.open(QIODevice::Append | QIODevice::WriteOnly)) {
+        QTextStream ts(&f);
+        ts << QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss.zzz"))
+           << ' ' << QChar(lvl) << ' ' << msg << '\n';
+    }
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
+    app->setApplicationName(QStringLiteral("harbour-oura"));
+    // Must match [X-Sailjail] OrganizationName/ApplicationName in the desktop
+    // file so QStandardPaths::AppDataLocation resolves to the jail-visible
+    // ~/.local/share/harbour-oura/harbour-oura.
+    app->setOrganizationName(QStringLiteral("harbour-oura"));
+
+    qInstallMessageHandler(fileMessageHandler);
+
+    // Heap-allocated, parented to the app; exposed to QML as "oura".
+    OuraController *controller = new OuraController(app.data());
+
+    QScopedPointer<QQuickView> view(SailfishApp::createView());
+    view->rootContext()->setContextProperty(QStringLiteral("oura"), controller);
+
+    view->setTitle(QStringLiteral("Oura"));
+    const QUrl source = SailfishApp::pathTo(QStringLiteral("qml/harbour-oura.qml"));
+    qInfo() << "startup: mainqml=" << source.toString()
+            << "fileExists=" << QFile::exists(source.toLocalFile());
+    view->setSource(source);
+    view->show();
+
+    // Let the QML root object load before touching persisted state.
+    QTimer::singleShot(0, controller, [controller]() {
+        controller->initialize();
+    });
+
+    return app->exec();
+}

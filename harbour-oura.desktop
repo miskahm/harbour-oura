@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-oura
+Exec=harbour-oura
+Name=Oura
+Comment=Private Oura Ring dashboard
+Categories=Utility;
+
+[X-Sailjail]
+Permissions=Bluetooth
+OrganizationName=harbour-oura
+ApplicationName=harbour-oura

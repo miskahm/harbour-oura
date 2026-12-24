@@ -1,0 +1,32 @@
+# Build outputs
+build/
+.mb2/
+installroot/
+RPMS/
+dist/
+*.rpm
+*.tar.bz2
+
+# CMake / C++ build leftovers
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.o
+*.moc
+harbour-oura_autogen/
+/harbour-oura
+documentation.list
+install_manifest.txt
+
+# Rust build outputs
+backend/target/
+**/*.rs.bk
+
+# Local helper binary copies
+prebuilt/*.tmp
+
+# Editor / OS
+*.swp
+*~
+.DS_Store

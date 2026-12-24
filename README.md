@@ -1,0 +1,98 @@
+# Oura for Sailfish OS
+
+A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE sync and a local health dashboard.
+
+- **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. All data stays in a local SQLite database.
+- **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
+- **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
+- **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** Protocol, sync, storage, and metrics come from those MIT-licensed Rust projects, compiled into a small helper binary.
+
+Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
+
+## How it works
+
+```
+Silica QML UI  ──>  OuraController (C++)  ──JSON CLI──>  oura-sailfish-helper (Rust)
+                                                         ├─ oura-link  (BLE via BlueZ D-Bus)
+                                                         ├─ oura-store (SQLite)
+                                                         └─ oura-summary (metrics)
+```
+
+The UI never blocks: every operation is an async `QProcess` call returning a JSON envelope. The helper is installed at `/usr/libexec/harbour-oura/oura-sailfish-helper`; ring data lives in `~/.local/share/harbour-oura/harbour-oura/` (`oura.db`, `oura.key`, `settings.json`, `debug.log`).
+
+## Pairing a ring
+
+1. If the ring is linked to the official Oura app, factory-reset it (remove it from the app) first. Pairing erases ring data and the ring can only be paired with one host.
+2. Open **Ring**, tap **Scan**, select your ring, and confirm. The app authenticates and stores a 16-byte auth key in `oura.key` (mode 0600).
+3. Alternatively, import an existing 32-hex-character auth key under **Ring → Auth key**.
+4. Tap **Sync now**. Data is drained from the ring and committed to `oura.db`.
+
+> SailJail: the app declares the `Bluetooth` permission (`X-Sailjail`), so on first launch Sailfish OS asks the user to grant it; deny it and BLE commands fail with a clear "Bluetooth permission" error instead of crashing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The RPM here targets OpenRepos/Chum rather than Harbour (it ships a second ELF, the helper).
+
+## Development
+
+### Layout
+
+- `backend/` — Rust workspace: `helper` (CLI binary) plus vendored `open_oura` / `open_health` crates under `backend/third_party/`.
+- `qml/` — Silica UI (`pages/`, `cover/`, `components/`, `fixtures/` embedded via qrc).
+- `src/` — C++ `OuraController` and `main.cpp`.
+- `rpm/`, `CMakeLists.txt`, `harbour-oura.desktop` — packaging.
+- `build-helper.sh` — cross-builds the helper in the `sfbuild` podman container and writes `prebuilt/oura-sailfish-helper`.
+- `PLAN.md` — architecture and CLI/controller/UI contracts.
+
+### Build the helper
+
+```sh
+./build-helper.sh            # cross-build aarch64 in sfbuild -> prebuilt/oura-sailfish-helper
+./build-helper.sh --host     # host build for quick CLI testing
+```
+
+The cross build expects the Sailfish SDK (`sfbuild` container) to have a Rust toolchain (`rustup` in `/home/mersdk/.cargo`). `backend/helper/examples/seed_demo.rs` regenerates the demo fixtures:
+
+```sh
+cd backend
+cargo run -q -p oura-sailfish-helper --example seed_demo -- /tmp/oura-demo/oura.db ../qml/fixtures
+```
+
+### Build the RPM
+
+Inside the `sfbuild` container, using mb2 (see `~/llm-wiki/concepts/sailfish-sdk-build.md` for the ownership dance):
+
+```sh
+podman run --rm -u root -v "$PWD":/home/mersdk/project coderus/sailfishos-platform-sdk \
+  bash -c "chown -R 100000:100000 /home/mersdk/project && rm -rf /home/mersdk/project/.mb2 /home/mersdk/project/RPMS"
+# or with the persistent sfbuild container (recipe in the wiki)
+```
+
+### Install on device
+
+```sh
+scp dist/harbour-oura-*.aarch64.rpm root@<phone>:/tmp/
+ssh root@<phone> "rpm -Uvh /tmp/harbour-oura-*.aarch64.rpm"
+```
+
+## Helper CLI (summary)
+
+Every command prints `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message"}}` (except `live-hr`, which streams NDJSON). Commands: `version`, `scan`, `info`, `pair`, `sync`, `summary`, `hourly-hr`, `live-hr`. See `PLAN.md` for the full contract.
+
+## QA harness & Sailfish gotchas
+
+`qa/` contains an on-device QA harness (not shipped in the RPM): `qa-main.qml` is swapped in as the app root, `QaPage.qml` walks every page, opens every dialog, and logs geometry/text audits (`QA SUMMARY overflows=…`). To run it, copy `qa/qa-main.qml` over `/usr/share/harbour-oura/qml/harbour-oura.qml` and `qa/QaPage.qml` into `qml/pages/` on the device, relaunch, and grep `/tmp/oura-launch.log` for `QA `.
+
+Two Qt 5.6 / Silica behaviours this harness exists to catch:
+
+1. **A sized `Loader` resizes its loaded item to the loader's own size**, clobbering any `width: parent…` binding on the item. Dialog content therefore lives in a `Loader` with `anchors.left/right` + `anchors.leftMargin/rightMargin: Theme.horizontalPageMargin`, and the inner `Column` has **no** width binding (the Loader sizes it). A full-width `anchors.fill` Loader pushes content 46 px past the right screen edge. See the `pairDlg` / `forgetDlg` comments in `qml/pages/`.
+2. **Headless testing has no frame callbacks, so `XAnimator` never progresses** and animated page/dialog transitions stick forever (`PropertyAnimation` is fine). On a real device this does not happen. The QA harness works around it by opening dialogs with `open(false, PageStackAction.Immediate)` and popping pages with `PageStackAction.Immediate`, and it checks `status` (not `visible`) because animated-loader artifacts report `visible=false` for active pages.
+
+Also note: Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geometry audits must map all four corners and take min/max — `mapToItem(root, 0, 0)` on a rotated item returns the visual right edge, not the left.
+
+## Privacy & data
+
+- Ring data and auth key never leave the device.
+- `oura.db` stores raw decoded events plus local metrics; `oura.key` is owner-only.
+- **Forget ring** in Settings removes the key and ring address; the database is kept until you delete it.
+- Demo data is synthetic and embedded in the app.
+
+## Licenses
+
+MIT. Vendored `open_oura` and `open_health` crates are MIT; see `backend/third_party/*/LICENSE`. The vendored, patched `bluez-async` 0.8.2 is MIT OR Apache-2.0 (Andrew Walbran, David Laban); see `backend/third_party/bluez-async/VENDORED.md`.
