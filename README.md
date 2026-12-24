@@ -9,6 +9,10 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 
 Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
 
+## Screenshot
+
+![Overview page with demo data](screenshots/overview.png)
+
 ## How it works
 
 ```
