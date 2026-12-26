@@ -11,7 +11,7 @@ Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
 
 ## Screenshots
 
-![Overview page with demo data](screenshots/overview.png)
+![Overview page with demo data](screenshots/overview-dark.png)
 
 <p>
   <img src="screenshots/overview-details.png" width="240" alt="Overview vitals and symptom radar">
