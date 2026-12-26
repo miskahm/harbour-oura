@@ -1,16 +1,20 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
+import "../components/Chart.js" as Chart
 
 // Settings: demo mode, history window, forget ring, privacy/about.
 Page {
     id: page
+    backgroundColor: Chart.colors.bg
+    showNavigationIndicator: false
 
     // --- UI -----------------------------------------------------------------
 
     PageHeader {
         id: header
         title: qsTr("Settings")
+        titleColor: Chart.colors.ink
     }
 
     Flickable {
@@ -22,12 +26,13 @@ Page {
             bottom: parent.bottom
         }
         clip: true
-        contentHeight: content.height + Theme.paddingLarge * 2
+        contentHeight: content.y + content.height + Theme.paddingLarge * 2
         contentWidth: width
 
         Column {
             id: content
             x: Theme.horizontalPageMargin
+            y: Theme.paddingMedium
             width: page.width - 2 * Theme.horizontalPageMargin
             spacing: Theme.paddingMedium
 
@@ -105,7 +110,7 @@ Page {
                             width: (daysRow1.width - daysRow1.spacing) / 2
                             text: modelData + " d"
                             color: oura.hourlyDays === modelData
-                                   ? Theme.highlightColor : Theme.primaryColor
+                                   ? Chart.colors.good : Theme.primaryColor
                             onClicked: oura.setHourlyDays(modelData)
                         }
                     }
@@ -123,7 +128,7 @@ Page {
                             width: (daysRow2.width - daysRow2.spacing) / 2
                             text: modelData + " d"
                             color: oura.hourlyDays === modelData
-                                   ? Theme.highlightColor : Theme.primaryColor
+                                   ? Chart.colors.good : Theme.primaryColor
                             onClicked: oura.setHourlyDays(modelData)
                         }
                     }
@@ -179,7 +184,7 @@ Page {
                 Label {
                     width: parent.width
                     text: qsTr("Sleep scores and symptom radar are estimates computed locally from your ring data, not medical advice.")
-                    color: Theme.rgba(Theme.highlightColor, 0.6)
+                    color: Theme.rgba(Theme.primaryColor, 0.52)
                     font.pixelSize: Theme.fontSizeTiny
                     wrapMode: Text.Wrap
                 }

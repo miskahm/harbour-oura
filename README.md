@@ -9,9 +9,20 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 
 Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
 
-## Screenshot
+## Screenshots
 
 ![Overview page with demo data](screenshots/overview.png)
+
+<p>
+  <img src="screenshots/overview-details.png" width="240" alt="Overview vitals and symptom radar">
+  <img src="screenshots/history-sleep.png" width="240" alt="History: sleep stages and signals">
+  <img src="screenshots/history-activity.png" width="240" alt="History: activity">
+</p>
+<p>
+  <img src="screenshots/history-sleep-details.png" width="240" alt="History: sleep metrics and hourly heart rate">
+  <img src="screenshots/ring.png" width="240" alt="Ring pairing and live heart rate">
+  <img src="screenshots/settings.png" width="240" alt="Settings">
+</p>
 
 ## How it works
 
