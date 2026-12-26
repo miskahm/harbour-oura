@@ -201,6 +201,121 @@ function hourLabel(h) {
     return s + ":" + m;
 }
 
+// Evenly spaced clock ticks across a start/end minute window, e.g. ["07","11","15","19","23"].
+function clockTicks(startMin, endMin, count) {
+    var out = [];
+    if (!isNum(startMin) || !isNum(endMin) || endMin <= startMin) {
+        return out;
+    }
+    var n = (isNum(count) && count >= 2) ? count : 5;
+    for (var i = 0; i < n; i++) {
+        var frac = n > 1 ? i / (n - 1) : 0;
+        var total = Math.round(startMin + (endMin - startMin) * frac);
+        var h = Math.floor(total / 60) % 24;
+        var m = total % 60;
+        var hs = (h < 10 ? "0" : "") + h;
+        var label = m === 0 ? hs : hs + ":" + (m < 10 ? "0" : "") + m;
+        out.push({ label: label, frac: frac });
+    }
+    return out;
+}
+
+// --- overview/history helpers ---------------------------------------------
+
+// Sorted keys of a plain object map; newest first when desc is true.
+function sortedKeys(map, desc) {
+    if (!isObj(map)) {
+        return [];
+    }
+    var out = [];
+    for (var k in map) {
+        if (Object.prototype.hasOwnProperty.call(map, k)) {
+            out.push(k);
+        }
+    }
+    out.sort();
+    if (desc) {
+        out.reverse();
+    }
+    return out;
+}
+
+// Clamp an integer index into [0, max].
+function clampIndex(i, max) {
+    if (!isNum(i) || max < 0) {
+        return 0;
+    }
+    if (i < 0) {
+        return 0;
+    }
+    if (i > max) {
+        return max;
+    }
+    return i;
+}
+
+// Oldest-to-newest series from the newest-first summary.nights array.
+function nightSeries(nights, key) {
+    var out = [];
+    if (!nights || nights.length === undefined) {
+        return out;
+    }
+    for (var i = nights.length - 1; i >= 0; i--) {
+        var n = nights[i];
+        if (isObj(n) && isNum(n[key])) {
+            out.push(n[key]);
+        }
+    }
+    return out;
+}
+
+// Find the night whose morning (wake_ymd) matches an activity day key.
+function nightForWake(nights, ymd) {
+    if (!nights || nights.length === undefined || !ymd) {
+        return null;
+    }
+    for (var i = 0; i < nights.length; i++) {
+        var n = nights[i];
+        if (isObj(n) && (n.wake_ymd === ymd || n.ymd === ymd)) {
+            return n;
+        }
+    }
+    return null;
+}
+
+function symptomCopy(status) {
+    if (!status) {
+        return "No sleep recorded yet, so there is nothing to compare.";
+    }
+    var s = String(status);
+    if (s === "NO_SIGNS") {
+        return "Nothing unusual in last night's biomarkers.";
+    }
+    if (s === "MINOR_SIGNS") {
+        return "A biomarker or two is drifting from your normal range.";
+    }
+    if (s === "MAJOR_SIGNS") {
+        return "Several biomarkers are outside your normal range.";
+    }
+    return s;
+}
+
+function biomarkerValue(b) {
+    if (!isObj(b) || !isNum(b.value)) {
+        return "\u2014";
+    }
+    var d = (b.type === "TemperatureDeviation") ? 2 : (b.type === "AverageBreath" ? 2 : 0);
+    return fmt(b.value, d);
+}
+
+function biomarkerReason(b) {
+    if (!isObj(b) || !b.reason) {
+        return "";
+    }
+    var s = String(b.reason).toLowerCase();
+    return s;
+}
+
 // latest activity day key ("YYYY-MM-DD") from the activity_daily map
 function latestActivityKey(dailyMap) {
     if (!isObj(dailyMap)) {
@@ -215,4 +330,155 @@ function latestActivityKey(dailyMap) {
         }
     }
     return latest;
+}
+
+// Oldest-to-newest day keys of the activity_daily map.
+function activityKeys(dailyMap) {
+    return sortedKeys(dailyMap, false);
+}
+
+// One day's 15-min activity_profile array, or [] when absent.
+function profileFor(summary, key) {
+    if (!isObj(summary) || !isObj(summary.activity_profile) || !key) {
+        return [];
+    }
+    return arr(summary.activity_profile[key]);
+}
+
+// Daily-value series from the activity_daily map (oldest first).
+function dailySeries(dailyMap, field) {
+    var out = [];
+    var keys = activityKeys(dailyMap);
+    for (var i = 0; i < keys.length; i++) {
+        var day = dailyMap[keys[i]];
+        if (isObj(day) && isNum(day[field])) {
+            out.push(day[field]);
+        }
+    }
+    return out;
+}
+
+// Numeric cumulative sleep-debt series from sleep_debt.days.
+function debtSeries(sleepDebt) {
+    var out = [];
+    if (!isObj(sleepDebt)) {
+        return out;
+    }
+    var days = arr(sleepDebt.days);
+    for (var i = 0; i < days.length; i++) {
+        if (isObj(days[i]) && isNum(days[i].cumulative_debt_min)) {
+            out.push(days[i].cumulative_debt_min);
+        }
+    }
+    return out;
+}
+
+// Median HR per hour across the hourly-HR history (for a sparkline).
+function hourlyMedianSeries(hours) {
+    var out = [];
+    var list = arr(hours);
+    for (var i = 0; i < list.length; i++) {
+        if (isObj(list[i]) && isNum(list[i].median)) {
+            out.push(list[i].median);
+        }
+    }
+    return out;
+}
+
+// --- chart-friendly text/numbers ------------------------------------------
+
+function fmtCount(v) {
+    if (!isNum(v)) {
+        return "\u2014";
+    }
+    var s = String(Math.round(v));
+    var out = "";
+    var count = 0;
+    for (var i = s.length - 1; i >= 0; i--) {
+        if (count > 0 && count % 3 === 0 && s.charAt(i) !== "-") {
+            out = "," + out;
+        }
+        out = s.charAt(i) + out;
+        count++;
+    }
+    return out;
+}
+
+// Steps for a compact stat block: "12.9" + "K" when >= 1000.
+function stepsValue(v) {
+    if (!isNum(v)) {
+        return "\u2014";
+    }
+    if (v >= 1000) {
+        return (v / 1000).toFixed(1);
+    }
+    return String(Math.round(v));
+}
+
+function stepsUnit(v) {
+    return (isNum(v) && v >= 1000) ? "K" : "";
+}
+
+function kmOf(meters) {
+    if (!isNum(meters)) {
+        return null;
+    }
+    return meters / 1000;
+}
+
+function minutesToHours(mins) {
+    if (!isNum(mins)) {
+        return null;
+    }
+    return mins / 60;
+}
+
+// Summary stats for a 96-bucket MET-above-rest day profile.
+function profileStats(profile) {
+    var vals = [];
+    var list = arr(profile);
+    for (var i = 0; i < list.length; i++) {
+        if (isNum(list[i])) {
+            vals.push(list[i]);
+        }
+    }
+    var out = {
+        activeMin: 0,
+        lightMin: 0,
+        peak: null,
+        average: null
+    };
+    if (vals.length === 0) {
+        return out;
+    }
+    var total = 0;
+    var peak = vals[0];
+    for (var j = 0; j < vals.length; j++) {
+        var v = vals[j];
+        total += v;
+        if (v > peak) {
+            peak = v;
+        }
+        if (v >= 3.0) {
+            out.activeMin += 15;
+        } else if (v >= 1.0) {
+            out.lightMin += 15;
+        }
+    }
+    out.peak = peak;
+    out.average = total / vals.length;
+    return out;
+}
+
+function stageName(code) {
+    if (code === 1) {
+        return "Deep";
+    }
+    if (code === 2) {
+        return "Light";
+    }
+    if (code === 3) {
+        return "REM";
+    }
+    return "Awake";
 }

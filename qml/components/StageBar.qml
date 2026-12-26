@@ -1,9 +1,9 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "Chart.js" as Chart
 
-// Horizontal stacked bar for sleep stage percentages
-// (deep / light / REM / wake). Values are percentages; the bar
-// normalizes to their sum and hides itself when all are zero.
+// Horizontal stacked sleep-stage band (deep / light / REM / wake). Values are
+// percentages; segments are clipped to the rounded track like open_health.
 Item {
     id: root
 
@@ -15,64 +15,86 @@ Item {
 
     implicitHeight: barHeight + Theme.paddingSmall / 2
 
-    // Fixed accent colors (readable in both ambiences)
-    readonly property color deepColor: "#3F51B5"
-    readonly property color lightColor: "#4FC3F7"
-    readonly property color remColor: "#9575CD"
-    readonly property color wakeColor: "#FFB74D"
+    property color deepColor: Chart.colors.deep
+    property color lightColor: Chart.colors.light
+    property color remColor: Chart.colors.rem
+    property color wakeColor: Chart.colors.wake
 
-    property real total: Math.max(deep + light + rem + wake, 0.0001)
-    readonly property bool hasData: (deep + light + rem + wake) > 0
+    onDeepChanged: canvas.requestPaint()
+    onLightChanged: canvas.requestPaint()
+    onRemChanged: canvas.requestPaint()
+    onWakeChanged: canvas.requestPaint()
+    onBarHeightChanged: canvas.requestPaint()
+    onWidthChanged: canvas.requestPaint()
+    onHeightChanged: canvas.requestPaint()
+    Component.onCompleted: canvas.requestPaint()
 
-    Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
-        height: root.barHeight
-        radius: height / 2
-        color: Theme.rgba(Theme.highlightBackgroundColor, 0.2)
-        visible: root.hasData
-    }
+    Canvas {
+        id: canvas
+        anchors.fill: parent
+        antialiasing: true
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
 
-    Rectangle {
-        id: segDeep
-        anchors.verticalCenter: parent.verticalCenter
-        height: root.barHeight
-        radius: height / 2
-        color: root.deepColor
-        visible: root.hasData && root.deep > 0
-        width: root.hasData ? parent.width * root.deep / root.total : 0
-    }
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+            if (width < 2 || height < 2) {
+                return;
+            }
+            var y = (height - root.barHeight) / 2;
+            var r = Math.min(root.barHeight / 2, width / 2);
 
-    Rectangle {
-        id: segLight
-        anchors.verticalCenter: parent.verticalCenter
-        x: segDeep.x + segDeep.width
-        height: root.barHeight
-        radius: height / 2
-        color: root.lightColor
-        visible: root.hasData && root.light > 0
-        width: root.hasData ? parent.width * root.light / root.total : 0
-    }
+            function trackPath() {
+                ctx.beginPath();
+                ctx.moveTo(r, y);
+                ctx.lineTo(width - r, y);
+                ctx.arc(width - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+                ctx.lineTo(r, y + root.barHeight);
+                ctx.arc(r, y + r, r, Math.PI / 2, 3 * Math.PI / 2);
+                ctx.closePath();
+            }
 
-    Rectangle {
-        id: segRem
-        anchors.verticalCenter: parent.verticalCenter
-        x: segLight.x + segLight.width
-        height: root.barHeight
-        radius: height / 2
-        color: root.remColor
-        visible: root.hasData && root.rem > 0
-        width: root.hasData ? parent.width * root.rem / root.total : 0
-    }
+            // Track.
+            trackPath();
+            ctx.fillStyle = Chart.colors.rule;
+            ctx.globalAlpha = 0.75;
+            ctx.fill();
+            ctx.globalAlpha = 1;
 
-    Rectangle {
-        id: segWake
-        anchors.verticalCenter: parent.verticalCenter
-        x: segRem.x + segRem.width
-        height: root.barHeight
-        radius: height / 2
-        color: root.wakeColor
-        visible: root.hasData && root.wake > 0
-        width: root.hasData ? parent.width * root.wake / root.total : 0
+            var parts = [
+                { pct: root.deep, color: root.deepColor },
+                { pct: root.light, color: root.lightColor },
+                { pct: root.rem, color: root.remColor },
+                { pct: root.wake, color: root.wakeColor }
+            ];
+            var total = 0;
+            for (var k = 0; k < parts.length; k++) {
+                var pv = Number(parts[k].pct);
+                if (isFinite(pv) && pv > 0) {
+                    parts[k].pct = pv;
+                    total += pv;
+                } else {
+                    parts[k].pct = 0;
+                }
+            }
+            if (total <= 0) {
+                return;
+            }
+
+            ctx.save();
+            trackPath();
+            ctx.clip();
+            var x = 0;
+            for (var i = 0; i < parts.length; i++) {
+                var w = width * parts[i].pct / total;
+                if (w > 0) {
+                    ctx.fillStyle = parts[i].color;
+                    ctx.fillRect(x, y, w + 0.5, root.barHeight);
+                    x += w;
+                }
+            }
+            ctx.restore();
+        }
     }
 }

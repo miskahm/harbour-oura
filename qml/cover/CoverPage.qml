@@ -2,6 +2,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 import "../components/Format.js" as Format
+import "../components/Chart.js" as Chart
 
 // Compact home-screen cover. Safe with empty/partial summary data.
 CoverBackground {
@@ -22,7 +23,7 @@ CoverBackground {
 
             Label {
                 text: qsTr("Oura")
-                color: Theme.highlightColor
+                color: Chart.colors.ink
                 font.pixelSize: Theme.fontSizeMedium
                 font.bold: true
             }

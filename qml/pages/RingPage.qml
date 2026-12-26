@@ -2,11 +2,14 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 import "../components/Format.js" as Format
+import "../components/Chart.js" as Chart
 
 // Ring connection: saved ring, scan/pair, device info, live HR, auth key.
 // Plain Flickable + Column (scan results are a Repeater with a changing model).
 Page {
     id: page
+    backgroundColor: Chart.colors.bg
+    showNavigationIndicator: false
 
     // --- data ---------------------------------------------------------------
 
@@ -33,6 +36,7 @@ Page {
     PageHeader {
         id: header
         title: qsTr("Ring")
+        titleColor: Chart.colors.ink
     }
 
     Flickable {
@@ -44,12 +48,13 @@ Page {
             bottom: parent.bottom
         }
         clip: true
-        contentHeight: content.height + Theme.paddingLarge * 2
+        contentHeight: content.y + content.height + Theme.paddingLarge * 2
         contentWidth: width
 
         Column {
             id: content
             x: Theme.horizontalPageMargin
+            y: Theme.paddingMedium
             width: page.width - 2 * Theme.horizontalPageMargin
             spacing: Theme.paddingMedium
 
@@ -91,8 +96,10 @@ Page {
             Rectangle {
                 width: parent.width
                 height: ringCardCol.height + 2 * Theme.paddingLarge
-                radius: Theme.paddingSmall
-                color: Theme.rgba(Theme.highlightBackgroundColor, 0.12)
+                radius: Theme.paddingMedium
+                color: Chart.colors.card
+                border.width: 1
+                border.color: Chart.colors.rule
 
                 Column {
                     id: ringCardCol
@@ -195,8 +202,10 @@ Page {
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: Theme.paddingSmall / 2
-                        radius: Theme.paddingSmall / 2
-                        color: Theme.rgba(Theme.highlightBackgroundColor, 0.08)
+                        radius: Theme.paddingMedium
+                        color: Chart.colors.card
+                        border.width: 1
+                        border.color: Chart.colors.rule
                     }
 
                     MouseArea {
@@ -260,8 +269,10 @@ Page {
             Rectangle {
                 width: parent.width
                 height: liveCardCol.height + 2 * Theme.paddingLarge
-                radius: Theme.paddingSmall
-                color: Theme.rgba(Theme.highlightBackgroundColor, 0.12)
+                radius: Theme.paddingMedium
+                color: Chart.colors.card
+                border.width: 1
+                border.color: Chart.colors.rule
 
                 Column {
                     id: liveCardCol
@@ -280,14 +291,14 @@ Page {
                                 text: (oura.liveActive && oura.liveBpm > 0)
                                       ? String(oura.liveBpm) : "\u2014"
                                 color: (oura.liveActive && oura.liveBpm > 0)
-                                       ? Theme.highlightColor : Theme.rgba(Theme.highlightColor, 0.5)
+                                       ? Chart.colors.ink : Theme.rgba(Theme.primaryColor, 0.45)
                                 font.pixelSize: Theme.fontSizeHuge
                                 font.bold: true
                             }
 
                             Label {
                                 text: qsTr("bpm")
-                                color: Theme.rgba(Theme.highlightColor, 0.75)
+                                color: Theme.rgba(Theme.primaryColor, 0.62)
                                 font.pixelSize: Theme.fontSizeExtraSmall
                             }
                         }
@@ -305,22 +316,25 @@ Page {
 
                             Label {
                                 text: qsTr("IBI")
-                                color: Theme.rgba(Theme.highlightColor, 0.75)
+                                color: Theme.rgba(Theme.primaryColor, 0.62)
                                 font.pixelSize: Theme.fontSizeExtraSmall
                             }
                         }
                     }
 
                     Row {
+                        width: parent.width
                         spacing: Theme.paddingLarge
 
                         Button {
+                            width: (parent.width - parent.spacing) / 2
                             text: qsTr("Start 30 s")
                             enabled: !oura.liveActive && oura.ringAddress.length > 0 && !oura.busy
                             onClicked: oura.startLiveHr(30)
                         }
 
                         Button {
+                            width: (parent.width - parent.spacing) / 2
                             text: qsTr("Stop")
                             enabled: oura.liveActive
                             onClicked: oura.stopLiveHr()
@@ -431,7 +445,7 @@ Page {
                     width: parent.width
                     visible: Object.keys(page.ringInfo).length === 0
                     text: qsTr("No device info yet. Pair or press \u201cRefresh info\u201d.")
-                    color: Theme.rgba(Theme.highlightColor, 0.6)
+                    color: Theme.rgba(Theme.primaryColor, 0.52)
                     font.pixelSize: Theme.fontSizeExtraSmall
                     wrapMode: Text.Wrap
                 }
