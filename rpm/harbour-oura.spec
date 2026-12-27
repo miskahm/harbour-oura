@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.1.0
+Version:    0.2.0
 Release:    1
 License:    MIT
 URL:        https://github.com/miskahm/harbour-oura
@@ -50,6 +50,9 @@ rm -rf %{buildroot}
 %{_libexecdir}/harbour-oura/oura-sailfish-helper
 
 %changelog
+* Sun Dec 27 2026 harbour-oura contributors <noreply@example.org> - 0.2.0-1
+- Compact page titles and interactive cover with automatic and manual navigation.
+
 * Thu Dec 24 2026 harbour-oura contributors <noreply@example.org> - 0.1.0-1
 - Initial Sailfish OS release: cloud-free Oura BLE sync (open_oura helper),
   local dashboard (open_health summary), demo mode.

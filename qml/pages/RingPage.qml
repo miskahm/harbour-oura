@@ -33,10 +33,16 @@ Page {
 
     // --- UI -----------------------------------------------------------------
 
-    PageHeader {
+    PageTitleBar {
         id: header
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+            leftMargin: Theme.horizontalPageMargin
+            rightMargin: Theme.horizontalPageMargin
+        }
         title: qsTr("Ring")
-        titleColor: Chart.colors.ink
     }
 
     Flickable {
@@ -54,7 +60,7 @@ Page {
         Column {
             id: content
             x: Theme.horizontalPageMargin
-            y: Theme.paddingMedium
+            y: Theme.paddingSmall
             width: page.width - 2 * Theme.horizontalPageMargin
             spacing: Theme.paddingMedium
 

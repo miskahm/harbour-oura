@@ -201,6 +201,25 @@ function hourLabel(h) {
     return s + ":" + m;
 }
 
+function hourTicks(list, limit) {
+    var out = [];
+    if (!list || list.length === 0) {
+        return out;
+    }
+    var count = Math.min(limit, list.length);
+    for (var i = 0; i < count; i++) {
+        var idx = count > 1 ? Math.round(i * (list.length - 1) / (count - 1)) : 0;
+        if (!isObj(list[idx])) {
+            continue;
+        }
+        out.push({
+            label: hourLabel(list[idx]),
+            frac: (idx + 0.5) / list.length
+        });
+    }
+    return out;
+}
+
 // Evenly spaced clock ticks across a start/end minute window, e.g. ["07","11","15","19","23"].
 function clockTicks(startMin, endMin, count) {
     var out = [];

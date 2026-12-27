@@ -2,7 +2,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 // Temporary on-device QA harness (not part of the app package).
-// Walks every page with normal (animated) navigation, opens every Silica
+// Walks every page with immediate navigation, opens every Silica
 // dialog via Dialog.open(), waits for PageStatus.Active before inspecting
 // geometry/text, then instantiates the cover.
 Page {
@@ -19,6 +19,7 @@ Page {
     property var coverComp: null
     property var coverObj: null
     property string currentName: ""
+    property int coverChecks: 0
     property int overflows: 0
     property int truncatedButtons: 0
     property int badTexts: 0
@@ -51,6 +52,13 @@ Page {
             + " parent=" + safeType(root.parent)
             + " children=" + (root.children ? root.children.length : -1));
         walk(root, r, name, 0, stats, false);
+        if (root === coverObj) {
+            if (stats.labels === 0) {
+                log("COVER_NOT_INSPECTED " + name);
+            } else {
+                coverChecks++;
+            }
+        }
         var joined = arr(textLog).join(" | ");
         if (joined.length > 3000) {
             joined = joined.substring(0, 3000) + "...";
@@ -74,6 +82,9 @@ Page {
         if (item !== root && item.__silica_dialog !== undefined) {
             return;
         }
+        if (root === coverObj && !item.visible) {
+            return;
+        }
         var w = item.width;
         var h = item.height;
         var isOverflow = false;
@@ -91,6 +102,11 @@ Page {
             var left = Math.min(c1.x, c2.x, c3.x, c4.x);
             var right = Math.max(c1.x, c2.x, c3.x, c4.x);
             isOverflow = left < -0.6 || right > root.width + 0.6;
+            if (root === coverObj && typeof item.text === "string"
+                    && Math.max(c3.y, c4.y) > root.height - root.actionAreaHeight + 0.6) {
+                isOverflow = true;
+                log("ACTION_OVERLAP " + path + " text=[" + item.text + "]");
+            }
             if (isOverflow && !inheritedOverflow) {
                 overflows++;
                 log("OVERFLOW " + path + " " + safeType(item)
@@ -106,6 +122,9 @@ Page {
             }
             if (typeof item.text === "string" && item.text.length > 0) {
                 stats.labels++;
+                if (stats.labels === 1 && root === pageRef) {
+                    log("FIRST_LABEL " + currentName + " y=" + item.mapToItem(null, 0, 0).y);
+                }
                 var s = item.text.replace(/\s+/g, " ");
                 if (arr(textLog).indexOf(s) === -1) {
                     textLog.push(s);
@@ -184,7 +203,8 @@ Page {
         log("SUMMARY overflows=" + overflows + " truncatedButtons=" + truncatedButtons
             + " badTexts=" + badTexts + " demoMode=" + oura.demoMode
             + " summaryLen=" + oura.summaryJson.length
-            + " hourlyLen=" + oura.hourlyHrJson.length);
+            + " hourlyLen=" + oura.hourlyHrJson.length
+            + " coverChecks=" + coverChecks);
         tick.stop();
         state = 8;
         log("ALL_DONE");
@@ -201,7 +221,7 @@ Page {
             dialogIdx = 0;
             waits = 0;
             log("PUSH " + currentName + " (pageStack=" + pageStack.depth + ")");
-            pageStack.push(Qt.resolvedUrl(currentName));
+            pageStack.push(Qt.resolvedUrl(currentName), {}, PageStackAction.Immediate);
             state = 1;
         } else if (state === 1) {
             var p = pageStack.currentPage;
@@ -221,6 +241,7 @@ Page {
                 return;
             }
             pageRef = p;
+            log("PAGE_TOP " + currentName + " y=" + p.mapToItem(null, 0, 0).y);
             waits = 0;
             inspectRoot("PAGE " + currentName, p);
             foundDialogs = [];
@@ -320,7 +341,7 @@ Page {
                 return;
             }
             coverHost.visible = true;
-            coverObj = coverComp.createObject(coverHost, { "width": 340, "height": 340 });
+            coverObj = coverComp.createObject(coverHost, { "width": coverHost.width, "height": coverHost.height });
             if (!coverObj) {
                 log("COVER_CREATE_FAILED");
                 state = 7;
@@ -329,7 +350,20 @@ Page {
             log("COVER_CREATED");
             state = 6;
         } else if (state === 6) {
-            inspectRoot("COVER", coverObj, coverObj);
+            inspectRoot("COVER_" + coverObj.slide, coverObj, coverObj);
+            if (coverObj.availableSlides.indexOf(coverObj.slide) + 1 < coverObj.slideCount) {
+                coverObj.advanceManually(1);
+                return;
+            }
+            if (coverObj.slideCount > 0) {
+                var last = coverObj.slide;
+                coverObj.advanceManually(1);
+                var first = coverObj.slide;
+                coverObj.advanceManually(-1);
+                if (first !== coverObj.availableSlides[0] || coverObj.slide !== last) {
+                    log("COVER_NAVIGATION_ERROR");
+                }
+            }
             if (coverObj) {
                 coverObj.destroy();
                 coverObj = null;
@@ -443,8 +477,8 @@ Page {
     Rectangle {
         id: coverHost
         visible: false
-        width: 340
-        height: 340
+        width: Theme.coverSizeLarge.width
+        height: Theme.coverSizeLarge.height
         x: 0
         y: 0
         z: 100

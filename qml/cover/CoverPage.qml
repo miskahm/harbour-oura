@@ -4,119 +4,693 @@ import "../components"
 import "../components/Format.js" as Format
 import "../components/Chart.js" as Chart
 
-// Compact home-screen cover. Safe with empty/partial summary data.
+// Interactive active cover: rotates through sleep, vitals, activity and heart
+// rate cards while the app is in the background. The next/sync cover actions
+// are interactive; everything stays safe with empty or partial summary data.
 CoverBackground {
     id: root
 
+    // --- data ---------------------------------------------------------------
+
     property var summary: Format.parseJson(oura.summaryJson)
-    property var latestNight: (Format.arr(summary.nights).length > 0)
-                              ? summary.nights[0] : null
+    property var nights: Format.arr(summary.nights).filter(Format.isObj)
+    property var latestNight: nights.length > 0 ? nights[0] : null
+    property var vitals: Format.obj(summary.vitals)
+    property var hrvVitals: Format.obj(vitals.hrv)
+    property var rhrVitals: Format.obj(vitals.rhr)
+    property var hrLatest: Format.isObj(vitals.hr) ? vitals.hr : null
+    property var sleepDebt: Format.isObj(summary.sleep_debt) ? summary.sleep_debt : null
 
-    Column {
+    property string activityKey: Format.latestActivityKey(summary.activity_daily)
+    property var activity: (activityKey.length > 0 && Format.isObj(summary.activity_daily[activityKey]))
+                           ? summary.activity_daily[activityKey] : null
+    property var activityProfile: Format.profileFor(summary, activityKey)
+
+    property var hourly: Format.parseJson(oura.hourlyHrJson)
+    property var hours: Format.arr(hourly.hours).filter(Format.isObj)
+    property var recentHours: hours.length > 24 ? hours.slice(hours.length - 24) : hours
+    property var hourScaleData: Format.hourScale(recentHours)
+
+    property var latestStages: Chart.pickStages(latestNight, "compact")
+    property var hrvSpark: Format.arr(hrvVitals.series)
+    property var rhrSpark: Format.arr(rhrVitals.series)
+    property var skinTempSpark: Format.nightSeries(nights, "skin_temp")
+    property var spo2Spark: Format.nightSeries(nights, "spo2_mean")
+
+    property int preferredSlide: 0
+    property int slide: availableSlides.indexOf(preferredSlide) >= 0
+                        ? preferredSlide : (slideCount ? availableSlides[0] : 0)
+    property int slideCount: availableSlides.length
+
+    // Reserve the home-screen action bar when the cover is hosted by the
+    // Home screen; fall back to a fixed band in the QA harness/plain window.
+    property real actionAreaHeight: {
+        if (root.coverActionArea && root.coverActionArea.height > 0) {
+            return root.coverActionArea.height
+        }
+        return Math.max(Math.round(root.height * 0.13), Theme.paddingLarge * 1.5)
+    }
+
+    property var activityTicks: [
+        { label: "00", frac: 0 },
+        { label: "06", frac: 0.25 },
+        { label: "12", frac: 0.5 },
+        { label: "18", frac: 0.75 },
+        { label: "24", frac: 1 }
+    ]
+    property var heartTicks: Format.hourTicks(recentHours, 2)
+    property bool hasLive: oura.liveActive && Format.isNum(oura.liveBpm) && oura.liveBpm > 0
+    property bool hasHeart: hasLive || (hrLatest !== null && Format.isNum(hrLatest.latest))
+                            || (Format.isObj(hourly.latest) && Format.isNum(hourly.latest.bpm))
+                            || recentHours.length > 0
+
+    property var scoreNumber: {
+        var n = root.latestNight
+        if (n && Format.isObj(n.sleep_score) && Format.isNum(n.sleep_score.score)) {
+            return n.sleep_score.score
+        }
+        return null
+    }
+
+    property color scoreColor: !Format.isNum(root.scoreNumber) ? Chart.colors.muted
+                              : root.scoreNumber >= 85 ? Chart.colors.good
+                              : root.scoreNumber >= 70 ? Chart.colors.wake
+                              : Chart.colors.bad
+
+    property string digestText: (Format.isObj(summary) && typeof summary.digest === "string")
+                                ? summary.digest : ""
+
+    // Keep the slide IDs stable when only some sources have readings.
+    property var availableSlides: {
+        var ids = []
+        if (latestNight) ids.push(0)
+        if (Format.isNum(hrvVitals.latest) || Format.isNum(rhrVitals.latest)
+                || hrvSpark.length > 1 || rhrSpark.length > 1
+                || (latestNight && (Format.isNum(latestNight.skin_temp)
+                                    || Format.isNum(latestNight.spo2_mean)))) ids.push(1)
+        if (activity) ids.push(2)
+        if (hasHeart) ids.push(3)
+        return ids
+    }
+    property bool summaryEmpty: availableSlides.length === 0
+
+    property string statusText: {
+        if (oura.busy) {
+            return oura.busyText.length > 0 ? oura.busyText : qsTr("Working\u2026")
+        }
+        if (oura.demoMode) {
+            return qsTr("Demo")
+        }
+        return ""
+    }
+
+    property color statusColor: oura.busy ? Theme.highlightColor
+                               : oura.demoMode ? Theme.secondaryHighlightColor
+                               : Chart.colors.muted
+
+    property bool canSync: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+
+    // --- helpers ------------------------------------------------------------
+
+    function changeSlide(step) {
+        if (slideCount > 0)
+            preferredSlide = availableSlides[(availableSlides.indexOf(slide) + slideCount + step) % slideCount]
+    }
+
+    function advanceManually(step) {
+        changeSlide(step)
+        if (rotateTimer.running) rotateTimer.restart()
+    }
+
+    function efficiencyLine() {
+        var n = root.latestNight
+        if (!n || !Format.isNum(n.efficiency)) {
+            return ""
+        }
+        return qsTr("%1% efficiency").arg(Format.fmt(n.efficiency, 0))
+    }
+
+    function sleepLine() {
+        var n = root.latestNight
+        if (!n) {
+            return ""
+        }
+        var parts = []
+        if (Format.isNum(n.in_bed_h)) {
+            parts.push(qsTr("%1 in bed").arg(Format.fmtDurationHours(n.in_bed_h)))
+        }
+        if (n.start && n.end) {
+            parts.push(n.start + " \u2192 " + n.end)
+        }
+        return parts.join("  \u00b7  ")
+    }
+
+    function stageSummary() {
+        var n = root.latestNight
+        if (!n) {
+            return ""
+        }
+        var parts = []
+        if (Format.isNum(n.deep_pct)) {
+            parts.push("Deep " + Format.fmt(n.deep_pct, 0) + "%")
+        }
+        if (Format.isNum(n.light_pct)) {
+            parts.push("Light " + Format.fmt(n.light_pct, 0) + "%")
+        }
+        if (Format.isNum(n.rem_pct)) {
+            parts.push("REM " + Format.fmt(n.rem_pct, 0) + "%")
+        }
+        if (Format.isNum(n.wake_pct)) {
+            parts.push("Awake " + Format.fmt(n.wake_pct, 0) + "%")
+        }
+        return parts.join("  \u00b7  ")
+    }
+
+    function deltaLabel(delta) {
+        if (Format.isNum(delta)) {
+            return Format.fmtSigned(delta, 0, "%") + qsTr(" vs base")
+        }
+        return qsTr("last night")
+    }
+
+    function activityFooter() {
+        var a = root.activity
+        if (!a) {
+            return ""
+        }
+        var parts = []
+        var km = Format.kmOf(a.distance_m)
+        if (Format.isNum(km)) {
+            parts.push(Format.fmt(km, 1) + " km")
+        }
+        if (Format.isNum(a.total_kcal)) {
+            parts.push(Format.fmtInt(a.total_kcal) + " total kcal")
+        }
+        if (Format.isObj(root.sleepDebt) && Format.isNum(root.sleepDebt.debt_min)) {
+            parts.push(root.sleepDebt.debt_min > 0
+                       ? qsTr("Sleep debt ") + Format.fmtDurationMinutes(root.sleepDebt.debt_min)
+                       : qsTr("No sleep debt"))
+        }
+        return parts.join("  \u00b7  ")
+    }
+
+    function heartValue() {
+        if (root.hasLive) {
+            return Format.fmtInt(oura.liveBpm)
+        }
+        if (root.hrLatest && Format.isNum(root.hrLatest.latest)) {
+            return Format.fmtInt(root.hrLatest.latest)
+        }
+        if (Format.isObj(root.hourly.latest) && Format.isNum(root.hourly.latest.bpm)) {
+            return Format.fmtInt(root.hourly.latest.bpm)
+        }
+        if (root.recentHours.length > 0 && Format.isNum(root.recentHours[root.recentHours.length - 1].median)) {
+            return Format.fmtInt(root.recentHours[root.recentHours.length - 1].median)
+        }
+        return "\u2014"
+    }
+
+    function heartMeta() {
+        if (root.hasLive) {
+            return qsTr("live")
+        }
+        if (root.hrLatest && Format.isNum(root.hrLatest.latest) && root.hrLatest.hm) {
+            return qsTr("latest \u00b7 %1").arg(root.hrLatest.hm)
+        }
+        if (Format.isObj(root.hourly.latest) && Format.isNum(root.hourly.latest.bpm))
+            return qsTr("latest")
+        if (root.recentHours.length > 0)
+            return Format.hourLabel(root.recentHours[root.recentHours.length - 1])
+        return ""
+    }
+
+    // Rotate only while the cover is actually shown on the home screen.
+    Timer {
+        id: rotateTimer
+        interval: 15000
+        repeat: true
+        running: oura.rotateCover && root.status === Cover.Active && root.slideCount > 1
+        onTriggered: root.changeSlide(1)
+    }
+
+    // Dark dashboard background to match the app in any ambience.
+    Rectangle {
         anchors.fill: parent
-        anchors.margins: Theme.paddingMedium
-        spacing: Theme.paddingSmall
+        color: Chart.colors.bg
+    }
 
-        Row {
-            width: parent.width
-            spacing: Theme.paddingSmall
+    // Scale down on small home-screen cards, keeping the native action area
+    // outside the transform. Reserve space for the header and both metric rows.
+    Item {
+        id: panel
+        transformOrigin: Item.TopLeft
+        property real usableHeight: Math.max(1, root.height - root.actionAreaHeight)
+        scale: Math.max(0.01, Math.min(1, root.width / (Theme.fontSizeTiny * 15),
+                                      usableHeight / (Theme.fontSizeTiny * 18)))
+        width: root.width / scale
+        height: usableHeight / scale
+
+        // Header: brand + busy/demo status.
+        Item {
+            id: topBar
+            anchors {
+                top: parent.top
+                topMargin: Theme.paddingMedium
+                left: parent.left
+                leftMargin: Theme.paddingLarge
+                right: parent.right
+                rightMargin: Theme.paddingLarge
+            }
+            height: Math.max(brandLabel.implicitHeight, statusLabel.implicitHeight)
 
             Label {
+                id: brandLabel
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Oura")
                 color: Chart.colors.ink
                 font.pixelSize: Theme.fontSizeMedium
                 font.bold: true
             }
 
+            Row {
+                id: slideDots
+                anchors {
+                    left: brandLabel.right
+                    leftMargin: Theme.paddingSmall
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: Theme.paddingSmall / 2
+                visible: !root.summaryEmpty
+
+                Repeater {
+                    model: root.availableSlides
+                    Rectangle {
+                        width: Math.max(4, Math.round(Theme.paddingSmall / 2))
+                        height: width
+                        radius: width / 2
+                        color: modelData === root.slide ? Chart.colors.ink : Chart.colors.rule
+                    }
+                }
+            }
+
             Label {
-                visible: oura.demoMode
+                id: statusLabel
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("DEMO")
-                color: Theme.secondaryHighlightColor
+                width: Math.max(0, Math.min(implicitWidth,
+                    parent.width - brandLabel.width
+                    - (slideDots.visible ? slideDots.width + Theme.paddingSmall : 0)
+                    - Theme.paddingSmall))
+                visible: root.statusText.length > 0
+                text: root.statusText
+                color: root.statusColor
                 font.pixelSize: Theme.fontSizeTiny
                 font.bold: true
-            }
-        }
-
-        // Busy state wins over everything else.
-        Label {
-            width: parent.width
-            visible: oura.busy
-            text: (oura.busyText.length > 0) ? oura.busyText : qsTr("Working\u2026")
-            color: Theme.primaryColor
-            font.pixelSize: Theme.fontSizeSmall
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-        }
-
-        Label {
-            width: parent.width
-            visible: !oura.busy && root.summaryEmpty
-            text: qsTr("No data\nOpen app to sync")
-            color: Theme.secondaryColor
-            font.pixelSize: Theme.fontSizeExtraSmall
-            wrapMode: Text.Wrap
-        }
-
-        Column {
-            width: parent.width
-            visible: !oura.busy && !root.summaryEmpty
-
-            Label {
-                width: parent.width
-                text: qsTr("Sleep score %1").arg(Format.scoreText(root.latestSleepScore))
-                color: Theme.primaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.letterSpacing: 1.0
+                font.capitalization: Font.AllUppercase
+                horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
             }
+        }
 
-            Label {
-                width: parent.width
-                visible: Format.isNum(root.hrvLatest) || Format.isNum(root.rhrLatest)
-                text: {
-                    var parts = [];
-                    if (Format.isNum(root.hrvLatest)) {
-                        parts.push("HRV " + Format.fmtInt(root.hrvLatest) + " ms");
-                    }
-                    if (Format.isNum(root.rhrLatest)) {
-                        parts.push("RHR " + Format.fmtInt(root.rhrLatest));
-                    }
-                    return parts.join("  \u00b7  ");
-                }
-                color: Theme.primaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
-                elide: Text.ElideRight
+        // Slide area, leaving room for the cover action icons below.
+        Item {
+            id: body
+            anchors {
+                top: topBar.bottom
+                topMargin: Theme.paddingSmall
+                left: parent.left
+                leftMargin: Theme.paddingLarge
+                right: parent.right
+                rightMargin: Theme.paddingLarge
+                bottom: parent.bottom
+                bottomMargin: Theme.paddingSmall
             }
 
             Label {
+                anchors.centerIn: parent
                 width: parent.width
-                visible: root.digest.length > 0
-                text: root.digest
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeTiny
+                visible: root.summaryEmpty
+                horizontalAlignment: Text.AlignHCenter
+                text: oura.busy
+                      ? (oura.busyText.length > 0 ? oura.busyText : qsTr("Working\u2026"))
+                      : (root.digestText.length > 0 ? root.digestText : qsTr("No data\nOpen app to sync"))
+                color: oura.busy ? Chart.colors.ink : Chart.colors.muted
+                font.pixelSize: Theme.fontSizeSmall
+                maximumLineCount: 6
+                elide: Text.ElideRight
                 wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
+            }
+
+            // --- Slide 1: Sleep ------------------------------------------------
+
+            CoverSlide {
+                visible: root.slide === 0 && !root.summaryEmpty
+                title: qsTr("Sleep")
+                detail: (root.latestNight && (root.latestNight.date || root.latestNight.ymd))
+                            ? (root.latestNight.date || root.latestNight.ymd) : ""
+
+                Label {
+                    width: parent.width
+                    visible: root.latestNight === null
+                    text: qsTr("No sleep data yet")
+                    color: Chart.colors.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                Item {
+                    width: parent.width
+                    height: Math.max(scoreLabel.height, scoreMeta.height)
+                    visible: root.latestNight !== null
+
+                    Label {
+                        id: scoreLabel
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Format.fmtInt(root.scoreNumber)
+                        color: root.scoreColor
+                        font.pixelSize: Theme.fontSizeExtraLarge
+                        font.bold: true
+                    }
+
+                    Column {
+                        id: scoreMeta
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width * 0.58
+                        spacing: 0
+
+                        Label {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignRight
+                            text: qsTr("Sleep score")
+                            color: Chart.colors.muted
+                            font.pixelSize: Theme.fontSizeTiny
+                            font.letterSpacing: 1.2
+                            font.capitalization: Font.AllUppercase
+                        }
+
+                        Label {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignRight
+                            visible: root.latestNight !== null && root.efficiencyLine().length > 0
+                            text: root.efficiencyLine()
+                            color: Chart.colors.ink2
+                            font.pixelSize: Theme.fontSizeTiny
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                Label {
+                    width: parent.width
+                    visible: root.latestNight !== null && root.sleepLine().length > 0
+                    text: root.sleepLine()
+                    color: Chart.colors.ink2
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    elide: Text.ElideRight
+                }
+
+                Hypnogram {
+                    width: parent.width
+                    height: Math.round(panel.height * 0.12)
+                    visible: root.latestNight !== null && root.latestStages.length > 1
+                    mode: "blocks"
+                    stages: root.latestStages
+                }
+
+                StageBar {
+                    width: parent.width
+                    visible: root.latestNight !== null
+                    deep: (root.latestNight && Format.isNum(root.latestNight.deep_pct)) ? root.latestNight.deep_pct : 0
+                    light: (root.latestNight && Format.isNum(root.latestNight.light_pct)) ? root.latestNight.light_pct : 0
+                    rem: (root.latestNight && Format.isNum(root.latestNight.rem_pct)) ? root.latestNight.rem_pct : 0
+                    wake: (root.latestNight && Format.isNum(root.latestNight.wake_pct)) ? root.latestNight.wake_pct : 0
+                }
+
+                Label {
+                    width: parent.width
+                    visible: root.latestNight !== null && root.stageSummary().length > 0
+                    text: root.stageSummary()
+                    color: Chart.colors.muted
+                    font.pixelSize: Theme.fontSizeTiny
+                    elide: Text.ElideRight
+                }
+            }
+
+            // --- Slide 2: Vitals -----------------------------------------------
+
+            CoverSlide {
+                visible: root.slide === 1 && !root.summaryEmpty
+                title: qsTr("Vitals")
+                detail: (root.latestNight && (root.latestNight.date || root.latestNight.ymd))
+                            ? (root.latestNight.date || root.latestNight.ymd) : ""
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingMedium
+
+                    CoverMetric {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Nightly HRV")
+                        value: Format.fmtInt(root.hrvVitals.latest)
+                        unit: qsTr("ms")
+                        sublabel: root.deltaLabel(root.hrvVitals.delta_pct)
+                        sublabelColor: Chart.tone(root.hrvVitals.delta_pct, true, 5)
+                        series: root.hrvSpark
+                        baselineValue: root.hrvVitals.baseline
+                        accent: Chart.tone(root.hrvVitals.delta_pct, true, 5)
+                    }
+
+                    CoverMetric {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Resting HR")
+                        value: Format.fmtInt(root.rhrVitals.latest)
+                        unit: qsTr("bpm")
+                        sublabel: root.deltaLabel(root.rhrVitals.delta_pct)
+                        sublabelColor: Chart.tone(root.rhrVitals.delta_pct, false, 5)
+                        series: root.rhrSpark
+                        baselineValue: root.rhrVitals.baseline
+                        accent: Chart.tone(root.rhrVitals.delta_pct, false, 5)
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingMedium
+
+                    CoverMetric {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Skin temp")
+                        value: (root.latestNight && Format.isNum(root.latestNight.skin_temp))
+                               ? Format.fmt(root.latestNight.skin_temp, 1) : "\u2014"
+                        unit: qsTr("\u00b0C")
+                        sublabel: root.latestNight ? qsTr("last night") : ""
+                        series: root.skinTempSpark
+                        accent: Chart.colors.chart
+                    }
+
+                    CoverMetric {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Blood O\u2082")
+                        value: (root.latestNight && Format.isNum(root.latestNight.spo2_mean))
+                               ? Format.fmt(root.latestNight.spo2_mean, 0) : "\u2014"
+                        unit: qsTr("%")
+                        sublabel: root.latestNight ? qsTr("last night") : ""
+                        series: root.spo2Spark
+                        accent: Chart.colors.chart
+                    }
+                }
+            }
+
+            // --- Slide 3: Activity ---------------------------------------------
+
+            CoverSlide {
+                visible: root.slide === 2 && !root.summaryEmpty
+                title: qsTr("Activity")
+                detail: root.activityKey
+
+                Label {
+                    width: parent.width
+                    visible: root.activity === null
+                    text: qsTr("No activity recorded yet")
+                    color: Chart.colors.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                Item {
+                    width: parent.width
+                    height: Math.max(stepsCol.height, kcalCol.height)
+                    visible: root.activity !== null
+
+                    Column {
+                        id: stepsCol
+                        width: parent.width * 0.58
+                        spacing: 0
+
+                        Label {
+                            width: parent.width
+                            text: qsTr("Steps")
+                            color: Chart.colors.muted
+                            font.pixelSize: Theme.fontSizeTiny
+                            font.letterSpacing: 1.2
+                            font.capitalization: Font.AllUppercase
+                        }
+
+                        Label {
+                            width: parent.width
+                            text: root.activity ? Format.fmtCount(root.activity.steps) : "\u2014"
+                            color: Chart.colors.ink
+                            font.pixelSize: Theme.fontSizeLarge
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Column {
+                        id: kcalCol
+                        anchors.right: parent.right
+                        width: parent.width * 0.38
+                        spacing: 0
+
+                        Label {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignRight
+                            text: qsTr("Active kcal")
+                            elide: Text.ElideRight
+                            color: Chart.colors.muted
+                            font.pixelSize: Theme.fontSizeTiny
+                            font.letterSpacing: 1.2
+                            font.capitalization: Font.AllUppercase
+                        }
+
+                        Label {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignRight
+                            text: root.activity ? Format.fmtInt(root.activity.active_kcal) : "\u2014"
+                            color: Chart.colors.ink
+                            font.pixelSize: Theme.fontSizeLarge
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                MovementRidge {
+                    width: parent.width
+                    height: Math.round(panel.height * 0.18)
+                    visible: root.activity !== null && root.activityProfile.length > 1
+                    profile: root.activityProfile
+                }
+
+                TimeAxis {
+                    width: parent.width
+                    height: Theme.fontSizeTiny * 1.7
+                    visible: root.activity !== null && root.activityProfile.length > 1
+                    ticks: root.activityTicks
+                }
+
+                Label {
+                    width: parent.width
+                    visible: root.activityFooter().length > 0
+                    text: root.activityFooter()
+                    color: Chart.colors.muted
+                    font.pixelSize: Theme.fontSizeTiny
+                    elide: Text.ElideRight
+                }
+            }
+
+            // --- Slide 4: Heart rate -------------------------------------------
+
+            CoverSlide {
+                visible: root.slide === 3 && !root.summaryEmpty
+                title: qsTr("Heart rate")
+                detail: root.heartMeta()
+
+                Label {
+                    width: parent.width
+                    visible: !root.hasHeart
+                    text: qsTr("No heart-rate data yet")
+                    color: Chart.colors.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                Row {
+                    visible: root.hasHeart
+                    spacing: Theme.paddingSmall / 2
+
+                    Label {
+                        id: heartValueLabel
+                        text: root.heartValue()
+                        color: Chart.colors.ink
+                        font.pixelSize: Theme.fontSizeExtraLarge
+                        font.bold: true
+                    }
+
+                    Label {
+                        text: qsTr("bpm")
+                        color: Chart.colors.muted
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        y: Math.max(0, heartValueLabel.height - height - Theme.paddingSmall / 2)
+                    }
+                }
+
+                HourlyHrChart {
+                    width: parent.width
+                    height: Math.round(panel.height * 0.26)
+                    visible: root.recentHours.length > 0
+                    hours: root.recentHours
+                    scaleMin: root.hourScaleData.min
+                    scaleMax: root.hourScaleData.max
+                }
+
+                TimeAxis {
+                    width: parent.width
+                    height: Theme.fontSizeTiny * 1.7
+                    visible: root.recentHours.length > 0
+                    leftInset: 6
+                    rightInset: 6
+                    showTickMarks: false
+                    ticks: root.heartTicks
+                }
             }
         }
     }
 
-    // --- derived values ----------------------------------------------------
+    // Active-cover actions: cycle the card, and sync when a ring is paired.
+    CoverActionList {
+        enabled: root.status === Cover.Active && !root.canSync
+        iconBackground: true
 
-    property bool summaryEmpty: {
-        var s = root.summary;
-        if (!Format.isObj(s)) {
-            return true;
+        CoverAction {
+            iconSource: "image://theme/icon-cover-previous"
+            onTriggered: root.advanceManually(-1)
         }
-        return Format.arr(s.nights).length === 0 && s.digest === undefined;
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-next"
+            onTriggered: root.advanceManually(1)
+        }
     }
 
-    property var latestSleepScore: (root.latestNight && Format.isObj(root.latestNight.sleep_score))
-                                   ? root.latestNight.sleep_score : null
+    CoverActionList {
+        enabled: root.status === Cover.Active && root.canSync
+        iconBackground: true
 
-    property var hrvLatest: (Format.isObj(summary.vitals) && Format.isObj(summary.vitals.hrv))
-                            ? summary.vitals.hrv.latest : null
-    property var rhrLatest: (Format.isObj(summary.vitals) && Format.isObj(summary.vitals.rhr))
-                            ? summary.vitals.rhr.latest : null
-    property string digest: (typeof summary.digest === "string") ? summary.digest : ""
+        CoverAction {
+            iconSource: "image://theme/icon-cover-previous"
+            onTriggered: root.advanceManually(-1)
+        }
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-next"
+            onTriggered: root.advanceManually(1)
+        }
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-sync"
+            onTriggered: oura.syncNow()
+        }
+    }
 }

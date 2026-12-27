@@ -4,10 +4,13 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 
 - **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. All data stays in a local SQLite database.
 - **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
+- **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 - **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
 - **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** Protocol, sync, storage, and metrics come from those MIT-licensed Rust projects, compiled into a small helper binary.
 
 Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
+
+[Download the latest aarch64 RPM from GitHub Releases](https://github.com/miskahm/harbour-oura/releases/latest).
 
 ## Screenshots
 
@@ -92,7 +95,11 @@ Every command prints `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","m
 
 ## QA harness & Sailfish gotchas
 
-`qa/` contains an on-device QA harness (not shipped in the RPM): `qa-main.qml` is swapped in as the app root, `QaPage.qml` walks every page, opens every dialog, and logs geometry/text audits (`QA SUMMARY overflows=…`). To run it, copy `qa/qa-main.qml` over `/usr/share/harbour-oura/qml/harbour-oura.qml` and `qa/QaPage.qml` into `qml/pages/` on the device, relaunch, and grep `/tmp/oura-launch.log` for `QA `.
+Run the device harnesses against a temporary copy of `/usr/share/harbour-oura/qml`. Bind the copy over that directory in a private mount namespace and set `XDG_DATA_HOME` to an isolated directory owned by the app user. The RPM excludes `qa/` and `tests/`.
+
+- For layout checks, copy `qa/qa-main.qml` to the temporary `harbour-oura.qml` and `qa/QaPage.qml` to its `pages/` folder. Check the log for errors and `QA SUMMARY`. Expect zero overflows, truncated buttons and bad texts, with four cover checks in demo mode and one with empty data.
+- For rotation checks, use `qa/cover-main.qml` as the temporary `harbour-oura.qml`. Set `demoMode` to true in the isolated settings and run once for each value of `rotateCover`. Leave the minimized cover visible for 17 seconds and check for `QA COVER_MODE` ending in `PASS`. The test exercises both directions programmatically. Check physical button taps separately.
+- Load `tests/CoverStates.qml` in a Sailfish QML runner to check partial readings, wraparound and sync availability without a ring. Expect `CoverStates failures=0`.
 
 Two Qt 5.6 / Silica behaviours this harness exists to catch:
 

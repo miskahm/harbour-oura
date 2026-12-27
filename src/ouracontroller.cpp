@@ -180,6 +180,7 @@ void OuraController::loadSettings()
 {
     // Defaults per contract.
     m_demoMode = false;
+    m_rotateCover = true;
     m_ringAddress.clear();
     m_ringName.clear();
     m_hourlyDays = 7;
@@ -190,6 +191,7 @@ void OuraController::loadSettings()
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &perr);
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
+            m_rotateCover = o.value(QStringLiteral("rotateCover")).toBool(true);
             const QJsonValue demo = o.value(QStringLiteral("demoMode"));
             if (demo.isBool()) {
                 m_demoMode = demo.toBool();
@@ -218,6 +220,7 @@ void OuraController::saveSettings()
 {
     QJsonObject o;
     o.insert(QStringLiteral("demoMode"), m_demoMode);
+    o.insert(QStringLiteral("rotateCover"), m_rotateCover);
     o.insert(QStringLiteral("ringAddress"), m_ringAddress);
     o.insert(QStringLiteral("ringName"), m_ringName);
     o.insert(QStringLiteral("hourlyDays"), m_hourlyDays);
@@ -508,6 +511,10 @@ void OuraController::runSummaryTask()
               << QStringLiteral("--db") << dbPath()
               << QStringLiteral("--tz-offset") << tzOffsetArg();
     task.onResult = [this](bool ok, const QJsonObject &data, const QString &error) {
+        // A refresh may finish after the user switched to sample data.
+        if (m_demoMode) {
+            return;
+        }
         if (ok) {
             setSummaryJson(compactJson(data));
         } else {
@@ -531,6 +538,10 @@ void OuraController::runHourlyTask()
               << QStringLiteral("--tz-offset") << tzOffsetArg()
               << QStringLiteral("--days") << QString::number(m_hourlyDays);
     task.onResult = [this](bool ok, const QJsonObject &data, const QString &error) {
+        // A refresh may finish after the user switched to sample data.
+        if (m_demoMode) {
+            return;
+        }
         if (ok) {
             setHourlyHrJson(compactJson(data));
         } else {
@@ -594,6 +605,7 @@ void OuraController::loadDemoHourly()
 void OuraController::initialize()
 {
     loadSettings();
+    emit rotateCoverChanged();
     emit demoModeChanged();
     emit ringAddressChanged();
     emit ringNameChanged();
@@ -752,8 +764,10 @@ void OuraController::syncNow()
         setInfoText(QStringLiteral("Synced %1 new events").arg(count));
         // Chained offline refreshes; queued while sync's result is delivered,
         // so `busy` stays true across the whole chain.
-        runSummaryTask();
-        runHourlyTask();
+        if (!m_demoMode) {
+            runSummaryTask();
+            runHourlyTask();
+        }
         runInfoTask();
     };
     enqueueTask(task);
@@ -909,13 +923,25 @@ void OuraController::setDemoMode(bool enabled)
         loadDemoSummary();
         loadDemoHourly();
         setInfoText(QStringLiteral("Demo mode: showing bundled sample data"));
-    } else if (QFile::exists(dbPath())) {
-        runSummaryTask();
-        runHourlyTask();
     } else {
         setSummaryJson(QString());
         setHourlyHrJson(QString());
-        setInfoText(QStringLiteral("No synced data yet"));
+        setInfoText(QString());
+        if (QFile::exists(dbPath())) {
+            runSummaryTask();
+            runHourlyTask();
+        } else {
+            setInfoText(QStringLiteral("No synced data yet"));
+        }
+    }
+}
+
+void OuraController::setRotateCover(bool enabled)
+{
+    if (m_rotateCover != enabled) {
+        m_rotateCover = enabled;
+        saveSettings();
+        emit rotateCoverChanged();
     }
 }
 

@@ -62,7 +62,7 @@ Page {
 
     property var sleepStages: Chart.pickStages(selectedNight, "steps")
     property var sleepHourTicks: page.buildSleepTicks(selectedNight)
-    property var hourAxisTicks: page.buildHourTicks(recentHours)
+    property var hourAxisTicks: Format.hourTicks(recentHours, 5)
 
     onNightsChanged: {
         if (nights.length === 0) {
@@ -186,25 +186,6 @@ Page {
         return Chart.hourTicks(night.start, night.end);
     }
 
-    function buildHourTicks(list) {
-        var out = [];
-        if (!list || list.length === 0) {
-            return out;
-        }
-        var count = list.length >= 5 ? 5 : list.length;
-        for (var i = 0; i < count; i++) {
-            var idx = count > 1 ? Math.round(i * (list.length - 1) / (count - 1)) : 0;
-            if (!Format.isObj(list[idx])) {
-                continue;
-            }
-            out.push({
-                label: Format.hourLabel(list[idx]),
-                frac: (idx + 0.5) / list.length
-            });
-        }
-        return out;
-    }
-
     function navDateText() {
         if (page.viewMode === 0) {
             var n = page.selectedNight;
@@ -228,10 +209,16 @@ Page {
 
     // --- UI -----------------------------------------------------------------
 
-    PageHeader {
+    PageTitleBar {
         id: header
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+            leftMargin: Theme.horizontalPageMargin
+            rightMargin: Theme.horizontalPageMargin
+        }
         title: qsTr("History")
-        titleColor: Chart.colors.ink
     }
 
     Flickable {
@@ -250,7 +237,7 @@ Page {
         Column {
             id: content
             x: Theme.horizontalPageMargin
-            y: Theme.paddingMedium
+            y: Theme.paddingSmall
             width: page.contentWidth
             spacing: Theme.paddingLarge
 

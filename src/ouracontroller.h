@@ -28,6 +28,7 @@ class OuraController : public QObject
     Q_PROPERTY(QString ringInfoJson READ ringInfoJson NOTIFY ringInfoJsonChanged)
     Q_PROPERTY(QString scanResultsJson READ scanResultsJson NOTIFY scanResultsJsonChanged)
     Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
+    Q_PROPERTY(bool rotateCover READ rotateCover NOTIFY rotateCoverChanged)
     Q_PROPERTY(bool hasKey READ hasKey NOTIFY hasKeyChanged)
     Q_PROPERTY(QString ringAddress READ ringAddress NOTIFY ringAddressChanged)
     Q_PROPERTY(QString ringName READ ringName NOTIFY ringNameChanged)
@@ -49,6 +50,7 @@ public:
     QString ringInfoJson() const { return m_ringInfoJson; }
     QString scanResultsJson() const { return m_scanResultsJson; }
     bool demoMode() const { return m_demoMode; }
+    bool rotateCover() const { return m_rotateCover; }
     bool hasKey() const { return m_hasKey; }
     QString ringAddress() const { return m_ringAddress; }
     QString ringName() const { return m_ringName; }
@@ -86,6 +88,7 @@ public slots:
     void stopLiveHr();
     void clearError();
     void setDemoMode(bool enabled);
+    void setRotateCover(bool enabled);
     void setHourlyDays(int days);
 
 signals:
@@ -98,6 +101,7 @@ signals:
     void ringInfoJsonChanged();
     void scanResultsJsonChanged();
     void demoModeChanged();
+    void rotateCoverChanged();
     void hasKeyChanged();
     void ringAddressChanged();
     void ringNameChanged();
@@ -162,6 +166,7 @@ private:
 
     // Persisted settings (mirrored in settings.json)
     bool m_demoMode = false;
+    bool m_rotateCover = true;
     bool m_hasKey = false;
     QString m_ringAddress;
     QString m_ringName;

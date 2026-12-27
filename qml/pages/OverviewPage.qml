@@ -125,10 +125,17 @@ Page {
 
     // --- UI -----------------------------------------------------------------
 
-    PageHeader {
+    PageTitleBar {
         id: header
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+            leftMargin: Theme.horizontalPageMargin
+            rightMargin: Theme.horizontalPageMargin
+        }
         title: qsTr("Oura")
-        titleColor: Chart.colors.ink
+        detail: oura.demoMode ? qsTr("Demo data") : ""
     }
 
     Flickable {
@@ -147,22 +154,11 @@ Page {
         Column {
             id: content
             x: Theme.horizontalPageMargin
-            y: Theme.paddingMedium
+            y: Theme.paddingSmall
             width: page.width - 2 * Theme.horizontalPageMargin
             spacing: Theme.paddingLarge
 
             // Status rows ----------------------------------------------------
-
-            Label {
-                width: parent.width
-                visible: oura.demoMode
-                text: qsTr("Demo data")
-                color: Theme.rgba(Theme.primaryColor, 0.55)
-                font.pixelSize: Theme.fontSizeTiny
-                font.bold: true
-                font.letterSpacing: 1.4
-                font.capitalization: Font.AllUppercase
-            }
 
             Label {
                 width: parent.width

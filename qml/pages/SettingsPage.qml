@@ -11,10 +11,16 @@ Page {
 
     // --- UI -----------------------------------------------------------------
 
-    PageHeader {
+    PageTitleBar {
         id: header
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+            leftMargin: Theme.horizontalPageMargin
+            rightMargin: Theme.horizontalPageMargin
+        }
         title: qsTr("Settings")
-        titleColor: Chart.colors.ink
     }
 
     Flickable {
@@ -32,7 +38,7 @@ Page {
         Column {
             id: content
             x: Theme.horizontalPageMargin
-            y: Theme.paddingMedium
+            y: Theme.paddingSmall
             width: page.width - 2 * Theme.horizontalPageMargin
             spacing: Theme.paddingMedium
 
@@ -78,6 +84,20 @@ Page {
                 checked: oura.demoMode
                 // Invert the model, not the switch's checked state (Silica gotcha).
                 onClicked: oura.setDemoMode(!oura.demoMode)
+            }
+
+            SectionTitle {
+                text: qsTr("Home screen cover")
+            }
+
+            TextSwitch {
+                width: parent.width
+                text: qsTr("Rotate automatically")
+                description: oura.rotateCover
+                    ? qsTr("Change pages every 15 seconds. Use the arrows to switch at any time.")
+                    : qsTr("Manual mode. Use the arrows to change pages.")
+                checked: oura.rotateCover
+                onClicked: oura.setRotateCover(!oura.rotateCover)
             }
 
             // History window ----------------------------------------------------
