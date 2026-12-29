@@ -40,7 +40,7 @@ store's single-ELF rule (documented in README).
 ### Repository layout
 
 ```
-oura_sailfish/
+harbour-oura/
 ├── PLAN.md, README.md, LICENSE
 ├── build-helper.sh             # cross-build Rust helper in sfbuild -> prebuilt/
 ├── scriptlets/                 # mb2 helper scripts (optional)
@@ -284,7 +284,7 @@ hourly HR bars. Qt resource `qml/fixtures/fixtures.qrc` maps `:/fixtures/...`.
   `AUTOMOC`, qrc for fixtures.
 - Install main binary `harbour-oura` → `%{_bindir}`, QML → `%{_datadir}/harbour-oura/qml`,
   icons, desktop file, helper prebuilt → `/usr/libexec/harbour-oura/`.
-- RPM spec modelled on another Sailfish app, plus `%files` for libexec helper.
+- RPM spec packages the libexec helper in `%files`.
   `Requires:` for BlueZ/DBus dependencies will be auto-detected; verify `ldd` on
   the built helper.
 - `build-helper.sh`: copy backend to `/home/mersdk/oura-backend` in `sfbuild`, install
@@ -292,31 +292,10 @@ hourly HR bars. Qt resource `qml/fixtures/fixtures.qrc` maps `:/fixtures/...`.
   `aarch64-unknown-linux-gnu` with linker `/opt/cross/bin/aarch64-meego-linux-gnu-gcc`
   and sysroot `/srv/mer/targets/SailfishOS-5.2.0.15-aarch64` (note sysroot layout
   and library path), build `--release`, strip, copy to `prebuilt/`.
-- Device deploy/test recipes per `the Sailfish SDK build docs`
-  (`dist/*.rpm`, ssh to Sailfish OS). Device `a test device` (Sailfish OS
-  5.2.0.23) is reachable and used for runtime verification; still no physical
-  ring/auth key, so BLE pairing/sync/live-HR against real hardware remains
-  untested (helper `scan` was verified in-jail; see Verification).
-
-## Delegation plan
-
-The developer first writes plan, contract, vendor tree and demo fixture inputs.
-
-Then parallel workers using local a local model
-(`a local model` — gateway-routed to `a local model`):
-
-- **Backend worker** → `backend/`: vendor workspace, helper CLI implementation
-  (all commands + tests), host build + unit tests. Must not modify `src/`, `qml/`,
-  `CMakeLists.txt`, `rpm/`.
-- **C++/build worker** → `src/`, `CMakeLists.txt`, `harbour-oura.desktop`,
-  `rpm/`: controller implementation matching contract, qrc, packaging metadata.
-  Must not modify `backend/` or `qml/` other than CMake references.
-- **QML worker** → `qml/`: full Silica UI, pages, cover, components, demo fixture
-  files (if fixture not already provided), following Qt 5.6/Silica traps.
-
-The developer integrates, verifies helper/tests, cross-builds helper, builds RPM with
-mb2, reviews all worker output, fixes gaps, and attempts device deploy only if
-reachable.
+- Device deploy/test recipes: build RPMs under `dist/` and install on a
+  Sailfish OS 5.2 device over SSH. Still no physical ring/auth key, so BLE
+  pairing/sync/live-HR against real hardware remains untested (helper `scan`
+  was verified in-jail; see Verification).
 
 ## Verification
 
@@ -330,15 +309,15 @@ reachable.
   checks.
 - `mb2` aarch64 RPM build; inspect RPM contents (`rpm -qlp`), ensure helper in
   `/usr/libexec/harbour-oura/` and QML fixtures included.
-- Device smoke test / BLE pairing and sync when a Sailfish OS device and ring are available.
+- Device smoke test / BLE pairing and sync on a Sailfish OS device with a ring.
 
 ## Open blockers / risks
 
-- ~~Sailfish OS devices offline~~ resolved: deployed and runtime-QA'd on `a test device`
-  (Sailfish OS 5.2.0.23) with an on-device QML harness (page geometry, dialog
-  activation, cover, overflow/truncation/bad-text checks).
-- No Oura ring/auth key available; BLE pairing, sync and live-HR against real
-  hardware cannot be tested here. Helper scan/discovery path verified in-jail.
+- Runtime verification: deployed and runtime-QA'd on a Sailfish OS 5.2.0.23
+  device with an on-device QML harness (page geometry, dialog activation,
+  cover, overflow/truncation/bad-text checks).
+- No physical Oura ring/auth key was available; BLE pairing, sync and live-HR
+  against real hardware are untested. Helper scan/discovery path verified in-jail.
 - ~~Cross-compiling btleplug/dbus~~ resolved: `build-helper.sh` cross-builds in
   `sfbuild` (i686 userland, `aarch64-unknown-linux-gnu` target, cross gcc with
   `-B` symlink dir + `--sysroot=/srv/mer/targets/SailfishOS-5.2.0.15-aarch64`).

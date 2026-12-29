@@ -74,12 +74,12 @@ cargo run -q -p oura-sailfish-helper --example seed_demo -- /tmp/oura-demo/oura.
 
 ### Build the RPM
 
-Inside the `sfbuild` container, using mb2 (see `the Sailfish SDK build docs` for the ownership dance):
+Inside the `sfbuild` container, using `mb2`:
 
 ```sh
 podman run --rm -u root -v "$PWD":/home/mersdk/project coderus/sailfishos-platform-sdk \
   bash -c "chown -R 100000:100000 /home/mersdk/project && rm -rf /home/mersdk/project/.mb2 /home/mersdk/project/RPMS"
-# or with the persistent sfbuild container (recipe in the docs)
+# or use a persistent build container
 ```
 
 ### Install on device

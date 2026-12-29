@@ -17,8 +17,8 @@
 
 namespace {
 
-// Mirror qWarning/qInfo output into <AppDataLocation>/debug.log (another Sailfish app
-// pattern) while keeping stderr output for journald / adb logcat style capture.
+// Mirror qWarning/qInfo output into <AppDataLocation>/debug.log while keeping
+// stderr output for journald / adb logcat style capture.
 void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
 {
     static const QString path = OuraController::debugLogPath();
