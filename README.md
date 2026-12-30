@@ -2,9 +2,10 @@
 
 A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE sync and a local health dashboard.
 
-- **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. All data stays in a local SQLite database.
+- **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. The app stores ring data locally and only shares summaries when you choose to.
 - **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
 - **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
+- **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
 - **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
 - **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** Protocol, sync, storage, and metrics come from those MIT-licensed Rust projects, compiled into a small helper binary.
 
@@ -45,11 +46,16 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 3. Alternatively, import an existing 32-hex-character auth key under **Ring → Auth key**.
 4. Tap **Sync now**. Data is drained from the ring and committed to `oura.db`.
 
-> SailJail: the app declares the `Bluetooth` permission (`X-Sailjail`), so on first launch Sailfish OS asks the user to grant it; deny it and BLE commands fail with a clear "Bluetooth permission" error instead of crashing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The RPM here targets OpenRepos/Chum rather than Harbour (it ships a second ELF, the helper).
+> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The RPM here targets OpenRepos/Chum rather than Harbour (it ships a second ELF, the helper).
 
 ## Routes integration
 
-Version 0.3.0 adds Documents access alongside Bluetooth. Open **Routes** at the bottom of the dashboard to view workouts shared from Routes, or choose **Share ring data** after a ring sync to publish available daily steps, active calories and sleep scores. Demo data cannot be shared. Workouts are displayed separately from the ring totals.
+Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes/releases/latest) and Oura 0.3.0 or later on the same phone. Allow Documents access in both apps. Sharing is manual.
+
+1. In Routes, choose **Oura sync → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
+2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura sync** to see available steps, active calories and sleep scores. Demo data cannot be shared.
+
+<img src="screenshots/routes.png" width="260" alt="Workouts shared from Routes using synthetic data">
 
 Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `workouts-v1.json`. Sharing replaces `oura-v1.json`, and **Remove my file** deletes that ring snapshot. Other apps with Documents permission can read these files. The exchange excludes raw GPS coordinates, ring keys and raw events. Share again after changes.
 
@@ -116,7 +122,7 @@ Also note: Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geom
 
 ## Privacy & data
 
-- Ring data and auth key never leave the device.
+- Oura has no cloud sync. Optional Routes sharing writes plaintext summaries to Documents, where other apps with access can read them. Your ring key stays private.
 - `oura.db` stores raw decoded events plus local metrics; `oura.key` is owner-only.
 - **Forget ring** in Settings removes the key and ring address; the database is kept until you delete it.
 - Demo data is synthetic and embedded in the app.

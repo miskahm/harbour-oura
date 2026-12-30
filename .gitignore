@@ -30,3 +30,16 @@ prebuilt/*.tmp
 *.swp
 *~
 .DS_Store
+
+# Device data and local credentials
+*.db
+*.db-*
+*.sqlite*
+*.gpx
+*.key
+*.pem
+.env
+.env.*
+*.log
+oura-v*.json
+workouts-v*.json
