@@ -166,6 +166,7 @@ void OuraController::loadSettings()
     // Defaults per contract.
     m_demoMode = false;
     m_rotateCover = true;
+    m_stepGoal = 10000;
     m_ringAddress.clear();
     m_ringName.clear();
     m_hourlyDays = 7;
@@ -177,6 +178,10 @@ void OuraController::loadSettings()
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
             m_rotateCover = o.value(QStringLiteral("rotateCover")).toBool(true);
+            const int goal = o.value(QStringLiteral("stepGoal")).toInt();
+            if (goal > 0) {
+                m_stepGoal = goal;
+            }
             const QJsonValue demo = o.value(QStringLiteral("demoMode"));
             if (demo.isBool()) {
                 m_demoMode = demo.toBool();
@@ -206,6 +211,7 @@ void OuraController::saveSettings()
     QJsonObject o;
     o.insert(QStringLiteral("demoMode"), m_demoMode);
     o.insert(QStringLiteral("rotateCover"), m_rotateCover);
+    o.insert(QStringLiteral("stepGoal"), m_stepGoal);
     o.insert(QStringLiteral("ringAddress"), m_ringAddress);
     o.insert(QStringLiteral("ringName"), m_ringName);
     o.insert(QStringLiteral("hourlyDays"), m_hourlyDays);
@@ -591,6 +597,7 @@ void OuraController::initialize()
 {
     loadSettings();
     emit rotateCoverChanged();
+    emit stepGoalChanged();
     emit demoModeChanged();
     emit ringAddressChanged();
     emit ringNameChanged();
@@ -927,6 +934,15 @@ void OuraController::setRotateCover(bool enabled)
         m_rotateCover = enabled;
         saveSettings();
         emit rotateCoverChanged();
+    }
+}
+
+void OuraController::setStepGoal(int steps)
+{
+    if (steps > 0 && steps != m_stepGoal) {
+        m_stepGoal = steps;
+        saveSettings();
+        emit stepGoalChanged();
     }
 }
 

@@ -1,5 +1,6 @@
 import QtQuick 2.6
 import "../qml/cover"
+import "../qml/components"
 
 // Load with the Sailfish QML runner. The local controller never uses BLE.
 Item {
@@ -12,6 +13,7 @@ Item {
     property int liveBpm: 0
     property bool busy: false
     property string busyText: ""
+    property int stepGoal: 10000
     property bool rotateCover: true
     property bool demoMode: false
     property string ringAddress: ""
@@ -19,6 +21,8 @@ Item {
     property int failures: 0
 
     CoverPage { id: card; anchors.fill: parent }
+
+    StepGoalRing { id: ring; width: 300; goal: oura.stepGoal }
 
     function check(ok, description) {
         if (!ok) {
@@ -28,6 +32,17 @@ Item {
     }
 
     Component.onCompleted: {
+        check(!ring.recorded && ring.progress === 0, "missing steps")
+        ring.steps = 0
+        check(ring.recorded && ring.remaining === 10000, "zero steps")
+        ring.steps = 7500
+        check(ring.progress === 0.75 && ring.remaining === 2500, "partial progress")
+        stepGoal = 7500
+        check(ring.progress === 1 && ring.remaining === 0, "goal reached")
+        ring.steps = 12900
+        check(ring.progress === 1 && ring.remaining === 0, "above goal")
+        stepGoal = 15000
+        check(ring.remaining === 2100 && ring.progress < 1, "changed goal")
         check(card.summaryEmpty && !card.canSync, "empty")
         summaryJson = '{"digest":"Waiting"}'
         check(card.summaryEmpty && card.digestText === "Waiting", "digest")

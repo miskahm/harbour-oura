@@ -33,7 +33,7 @@ Page {
     property var hours: Format.arr(hourly.hours)
     property var recentHours: hours.length > 24 ? hours.slice(hours.length - 24) : hours
 
-    property bool hasData: nights.length > 0 || summary.digest !== undefined
+    property bool hasData: Format.isObj(activity) || nights.length > 0 || summary.digest !== undefined
     property string digestText: (summary && typeof summary.digest === "string") ? summary.digest : ""
     property string dateText: {
         var n = page.latestNight;
@@ -91,15 +91,6 @@ Page {
             return "";
         }
         return qsTr("%1% efficiency").arg(Format.fmt(n.efficiency, 0));
-    }
-
-    function activityLine() {
-        var a = page.activity;
-        if (!a) {
-            return qsTr("No activity yet");
-        }
-        return Format.fmtCount(a.steps) + qsTr(" steps  \u00b7  ")
-             + Format.fmtInt(a.active_kcal) + qsTr(" kcal");
     }
 
     function stageSummary() {
@@ -369,13 +360,13 @@ Page {
                     elide: Text.ElideRight
                 }
 
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: Theme.rgba(Theme.primaryColor, 0.10)
-                }
+            }
 
-                // Activity section.
+            Card {
+                visible: Format.isObj(page.activity)
+                width: parent.width
+                spacing: Theme.paddingMedium
+
                 Item {
                     width: parent.width
                     height: Math.max(actTag.height, actValue.height)
@@ -399,11 +390,16 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width * 0.66
                         horizontalAlignment: Text.AlignRight
-                        text: page.activityLine()
+                        text: page.activityKey
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         elide: Text.ElideRight
                     }
+                }
+
+                ActivitySummary {
+                    day: page.activity
+                    goal: oura.stepGoal
                 }
 
                 MovementRidge {

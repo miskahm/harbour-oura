@@ -171,14 +171,6 @@ Page {
         return Format.fmt(v, decimals);
     }
 
-    function stepsValueFor(day) {
-        return day ? Format.stepsValue(day.steps) : "\u2014";
-    }
-
-    function stepsUnitFor(day) {
-        return day ? Format.stepsUnit(day.steps) : "";
-    }
-
     function buildSleepTicks(night) {
         if (!night) {
             return [];
@@ -750,55 +742,9 @@ Page {
                 visible: page.viewMode === 1 && page.selectedActivity !== null
                 spacing: Theme.paddingLarge
 
-                Row {
-                    width: parent.width
-                    spacing: Theme.paddingSmall
-
-                    Metric {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        labelAbove: false
-                        label: qsTr("Steps")
-                        value: page.stepsValueFor(page.selectedActivity)
-                        unit: page.stepsUnitFor(page.selectedActivity)
-                        valueSize: Theme.fontSizeExtraLarge
-                        unitSize: Theme.fontSizeMedium
-                        labelSize: Theme.fontSizeTiny
-                        lineSpacing: Theme.paddingSmall / 2
-                    }
-
-                    Metric {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        labelAbove: false
-                        label: qsTr("Active kcal")
-                        value: page.selectedActivity ? Format.fmtInt(page.selectedActivity.active_kcal) : "\u2014"
-                        valueSize: Theme.fontSizeExtraLarge
-                        unitSize: Theme.fontSizeMedium
-                        labelSize: Theme.fontSizeTiny
-                        lineSpacing: Theme.paddingSmall / 2
-                    }
-
-                    Metric {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        labelAbove: false
-                        label: qsTr("Total kcal")
-                        value: page.selectedActivity ? Format.fmtInt(page.selectedActivity.total_kcal) : "\u2014"
-                        valueSize: Theme.fontSizeExtraLarge
-                        unitSize: Theme.fontSizeMedium
-                        labelSize: Theme.fontSizeTiny
-                        lineSpacing: Theme.paddingSmall / 2
-                    }
-
-                    Metric {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        labelAbove: false
-                        label: qsTr("Distance")
-                        value: Format.fmt(Format.kmOf(page.selectedActivity ? page.selectedActivity.distance_m : null), 1)
-                        unit: qsTr("km")
-                        valueSize: Theme.fontSizeExtraLarge
-                        unitSize: Theme.fontSizeMedium
-                        labelSize: Theme.fontSizeTiny
-                        lineSpacing: Theme.paddingSmall / 2
-                    }
+                ActivitySummary {
+                    day: page.selectedActivity
+                    goal: oura.stepGoal
                 }
 
                 Column {

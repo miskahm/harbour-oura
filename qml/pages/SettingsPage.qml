@@ -87,6 +87,39 @@ Page {
             }
 
             SectionTitle {
+                text: qsTr("Daily step goal")
+            }
+
+            Row {
+                width: parent.width
+                spacing: Theme.paddingMedium
+
+                TextField {
+                    id: goalField
+                    width: parent.width - saveGoal.width - parent.spacing
+                    label: qsTr("Steps per day")
+                    placeholderText: qsTr("Steps per day")
+                    text: String(oura.stepGoal)
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: RegExpValidator { regExp: /[1-9][0-9]{0,5}/ }
+                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                    EnterKey.onClicked: if (acceptableInput) save()
+                    function save() {
+                        oura.setStepGoal(Number(text))
+                        focus = false
+                    }
+                }
+
+                Button {
+                    id: saveGoal
+                    width: parent.width * 0.35
+                    text: qsTr("Save")
+                    enabled: goalField.acceptableInput && Number(goalField.text) !== oura.stepGoal
+                    onClicked: goalField.save()
+                }
+            }
+
+            SectionTitle {
                 text: qsTr("Home screen cover")
             }
 

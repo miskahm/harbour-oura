@@ -179,6 +179,9 @@ CoverBackground {
             return ""
         }
         var parts = []
+        if (Format.isNum(a.active_kcal)) {
+            parts.push(qsTr("%1 active kcal").arg(Format.fmtInt(a.active_kcal)))
+        }
         var km = Format.kmOf(a.distance_m)
         if (Format.isNum(km)) {
             parts.push(Format.fmt(km, 1) + " km")
@@ -519,67 +522,16 @@ CoverBackground {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
-                Item {
-                    width: parent.width
-                    height: Math.max(stepsCol.height, kcalCol.height)
-                    visible: root.activity !== null
-
-                    Column {
-                        id: stepsCol
-                        width: parent.width * 0.58
-                        spacing: 0
-
-                        Label {
-                            width: parent.width
-                            text: qsTr("Steps")
-                            color: Chart.colors.muted
-                            font.pixelSize: Theme.fontSizeTiny
-                            font.letterSpacing: 1.2
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        Label {
-                            width: parent.width
-                            text: root.activity ? Format.fmtCount(root.activity.steps) : "\u2014"
-                            color: Chart.colors.ink
-                            font.pixelSize: Theme.fontSizeLarge
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    Column {
-                        id: kcalCol
-                        anchors.right: parent.right
-                        width: parent.width * 0.38
-                        spacing: 0
-
-                        Label {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignRight
-                            text: qsTr("Active kcal")
-                            elide: Text.ElideRight
-                            color: Chart.colors.muted
-                            font.pixelSize: Theme.fontSizeTiny
-                            font.letterSpacing: 1.2
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        Label {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignRight
-                            text: root.activity ? Format.fmtInt(root.activity.active_kcal) : "\u2014"
-                            color: Chart.colors.ink
-                            font.pixelSize: Theme.fontSizeLarge
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                    }
+                StepGoalRing {
+                    width: Math.min(parent.width, Theme.fontSizeTiny * 10)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    steps: root.activity ? root.activity.steps : null
+                    goal: oura.stepGoal
                 }
 
                 MovementRidge {
                     width: parent.width
-                    height: Math.round(panel.height * 0.18)
+                    height: Math.round(panel.height * 0.10)
                     visible: root.activity !== null && root.activityProfile.length > 1
                     profile: root.activityProfile
                 }

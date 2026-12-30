@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.3.1
+Version:    0.4.0
 Release:    1
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
 License:    MIT AND AFL
@@ -49,6 +49,9 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.4.0-1
+- Add a configurable daily step goal and progress rings on Overview, Activity History and the cover.
+
 * Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.3.1-1
 - Link the Rust backend and D-Bus client into the main executable.
 

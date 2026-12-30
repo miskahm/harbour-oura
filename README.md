@@ -4,6 +4,7 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 
 - **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. The app stores ring data locally and only shares summaries when you choose to.
 - **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
+- **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
 - **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 - **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
 - **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
