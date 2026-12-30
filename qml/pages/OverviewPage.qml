@@ -745,6 +745,12 @@ Page {
                 }
             }
 
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Routes")
+                onClicked: pageStack.push(Qt.resolvedUrl("SyncPage.qml"), { ring: true })
+            }
+
             // Bottom padding
             Item {
                 width: parent.width

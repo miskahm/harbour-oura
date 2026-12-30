@@ -47,6 +47,12 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 
 > SailJail: the app declares the `Bluetooth` permission (`X-Sailjail`), so on first launch Sailfish OS asks the user to grant it; deny it and BLE commands fail with a clear "Bluetooth permission" error instead of crashing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The RPM here targets OpenRepos/Chum rather than Harbour (it ships a second ELF, the helper).
 
+## Routes integration
+
+Version 0.3.0 adds Documents access alongside Bluetooth. Open **Routes** at the bottom of the dashboard to view workouts shared from Routes, or choose **Share ring data** after a ring sync to publish available daily steps, active calories and sleep scores. Demo data cannot be shared. Workouts are displayed separately from the ring totals.
+
+Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `workouts-v1.json`. Sharing replaces `oura-v1.json`, and **Remove my file** deletes that ring snapshot. Other apps with Documents permission can read these files. The exchange excludes raw GPS coordinates, ring keys and raw events. Share again after changes.
+
 ## Development
 
 ### Layout

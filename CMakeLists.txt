@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.1)
-project(harbour-oura VERSION 0.2.0 LANGUAGES CXX)
+project(harbour-oura VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 14)
@@ -15,6 +15,7 @@ qt5_add_resources(OURA_RESOURCES qml/fixtures/fixtures.qrc)
 
 add_executable(harbour-oura
     src/main.cpp
+    src/exchange.h
     src/ouracontroller.h
     src/ouracontroller.cpp
     ${OURA_RESOURCES}

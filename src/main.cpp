@@ -1,3 +1,4 @@
+#include "exchange.h"
 #include <cstdio>
 
 #include <QDateTime>
@@ -54,8 +55,10 @@ int main(int argc, char *argv[])
     // Heap-allocated, parented to the app; exposed to QML as "oura".
     OuraController *controller = new OuraController(app.data());
 
+    Exchange exchange(true);
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("oura"), controller);
+    view->rootContext()->setContextProperty(QStringLiteral("exchange"), &exchange);
 
     view->setTitle(QStringLiteral("Oura"));
     const QUrl source = SailfishApp::pathTo(QStringLiteral("qml/harbour-oura.qml"));

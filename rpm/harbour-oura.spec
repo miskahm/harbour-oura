@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.2.0
+Version:    0.3.0
 Release:    1
 License:    MIT
 URL:        https://github.com/miskahm/harbour-oura
@@ -50,6 +50,9 @@ rm -rf %{buildroot}
 %{_libexecdir}/harbour-oura/oura-sailfish-helper
 
 %changelog
+* Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.3.0-1
+- Exchange local daily summaries with Routes.
+
 * Sun Dec 27 2026 harbour-oura contributors <noreply@example.org> - 0.2.0-1
 - Compact page titles and interactive cover with automatic and manual navigation.
 
