@@ -1,5 +1,8 @@
 #include "exchange.h"
 #include <cstdio>
+#include <cstring>
+
+extern "C" int oura_helper_main();
 
 #include <QDateTime>
 #include <QDebug>
@@ -43,6 +46,8 @@ void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QStrin
 
 int main(int argc, char *argv[])
 {
+    if (argc > 1 && std::strcmp(argv[1], "--oura-helper") == 0)
+        return oura_helper_main();
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
     app->setApplicationName(QStringLiteral("harbour-oura"));
     // Must match [X-Sailjail] OrganizationName/ApplicationName in the desktop

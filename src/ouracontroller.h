@@ -1,4 +1,5 @@
 #ifndef OURACONTROLLER_H
+#include <QCoreApplication>
 #define OURACONTROLLER_H
 
 #include <QObject>
@@ -65,14 +66,13 @@ public:
     static QString keyPath();
     static QString settingsPath();
     static QString debugLogPath();
-    static QString helperProgram();           // OURA_HELPER env -> appdir -> /usr/libexec -> PATH
     static QString tzOffsetArg();             // current UTC offset in hours, 2 decimals
     static bool isValidHexKey(const QString &trimmed); // exactly 32 hex chars
     static bool parseEnvelope(const QByteArray &stdoutData,
                               QJsonObject *data, QString *errorMessage);
     static QString compactJson(const QJsonObject &object);
 
-    Q_INVOKABLE QString helperPath() const { return helperProgram(); }
+    Q_INVOKABLE QString helperPath() const { return QCoreApplication::applicationFilePath(); }
 
 public slots:
     void initialize();

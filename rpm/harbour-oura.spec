@@ -1,8 +1,9 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.3.0
+Version:    0.3.1
 Release:    1
-License:    MIT
+# D-Bus library under AFL 2.1, see DBUS-COPYING.
+License:    MIT AND AFL
 URL:        https://github.com/miskahm/harbour-oura
 Source0:    %{name}-%{version}.tar.bz2
 
@@ -14,9 +15,7 @@ BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
 
-# The Rust BLE helper is cross-built separately by build-helper.sh and ships
-# prebuilt in prebuilt/; CMake installs it to /usr/libexec/harbour-oura/.
-# Runtime deps of the helper (libdbus-1.so.3, etc.) are auto-detected by RPM.
+# build-helper.sh supplies the Rust static archive for the target.
 
 %description
 Native SailfishOS app that reads an Oura Ring directly over Bluetooth LE
@@ -30,12 +29,13 @@ mode with bundled sample data.
 %setup -q -n %{name}-%{version}
 
 %build
-%cmake
+%cmake .
 make %{?_smp_mflags}
 
 %install
 rm -rf %{buildroot}
 %cmake_install
+%{__strip} --strip-unneeded %{buildroot}%{_bindir}/%{name}
 
 %files
 %defattr(-,root,root,-)
@@ -46,10 +46,12 @@ rm -rf %{buildroot}
 %{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{_datadir}/icons/hicolor/172x172/apps/%{name}.png
 %{_datadir}/applications/%{name}.desktop
-%dir %{_libexecdir}/harbour-oura
-%{_libexecdir}/harbour-oura/oura-sailfish-helper
+%{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.3.1-1
+- Link the Rust backend and D-Bus client into the main executable.
+
 * Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.3.0-1
 - Exchange local daily summaries with Routes.
 

@@ -75,27 +75,12 @@ QString OuraController::debugLogPath()
     return dataDir() + QStringLiteral("/debug.log");
 }
 
-QString OuraController::helperProgram()
+static void startHelper(QProcess *process, QStringList args)
 {
-    // 1. Explicit env override (handy for host testing).
-    const QByteArray env = qgetenv("OURA_HELPER");
-    if (!env.isEmpty()) {
-        return QString::fromLocal8Bit(env);
-    }
-    // 2. Next to the app binary (dev builds / portable).
-    const QString appDir =
-        QCoreApplication::applicationDirPath() + QStringLiteral("/oura-sailfish-helper");
-    if (QFile::exists(appDir)) {
-        return appDir;
-    }
-    // 3. Installed location (RPM ships it under /usr/libexec).
-    const QString libexec = QStringLiteral("/usr/libexec/harbour-oura/oura-sailfish-helper");
-    if (QFile::exists(libexec)) {
-        return libexec;
-    }
-    // 4. Fall back to a bare name so QProcess resolves it via PATH.
-    return QStringLiteral("oura-sailfish-helper");
+    args.prepend(QStringLiteral("--oura-helper"));
+    process->start(QCoreApplication::applicationFilePath(), args);
 }
+
 
 QString OuraController::tzOffsetArg()
 {
@@ -429,7 +414,7 @@ void OuraController::pumpQueue()
                     deliverTaskResult(false, QJsonObject(),
                                       QStringLiteral("Helper could not start (%1). Is the helper "
                                                      "installed? Looked for: %2")
-                                              .arg(proc->errorString(), helperProgram()));
+                                              .arg(proc->errorString(), QCoreApplication::applicationFilePath()));
                 }
             });
     connect(proc, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
@@ -437,7 +422,7 @@ void OuraController::pumpQueue()
                 handleQueueProcessFinished(proc, exitCode, status);
             });
 
-    proc->start(helperProgram(), m_currentTask.args);
+    startHelper(proc, m_currentTask.args);
 }
 
 void OuraController::deliverTaskResult(bool ok, const QJsonObject &data, const QString &error)
@@ -614,7 +599,7 @@ void OuraController::initialize()
 
     qInfo() << "initialize: demoMode=" << m_demoMode << "hasKey=" << m_hasKey
             << "ringAddress=" << m_ringAddress << "db=" << dbPath()
-            << "helper=" << helperProgram();
+            << "helper=" << QCoreApplication::applicationFilePath();
 
     if (m_demoMode) {
         loadDemoSummary();
@@ -894,7 +879,7 @@ void OuraController::startLiveHr(int seconds)
     setLiveIbiMs(0);
     setLiveActive(true);
     qInfo() << "startLiveHr:" << secs << "seconds, address" << m_ringAddress;
-    m_liveProcess->start(helperProgram(), args);
+    startHelper(m_liveProcess, args);
 }
 
 void OuraController::stopLiveHr()

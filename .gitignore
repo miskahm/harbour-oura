@@ -43,3 +43,4 @@ prebuilt/*.tmp
 *.log
 oura-v*.json
 workouts-v*.json
+prebuilt/*.a

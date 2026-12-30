@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.1)
-project(harbour-oura VERSION 0.3.0 LANGUAGES CXX)
+project(harbour-oura VERSION 0.3.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 14)
@@ -27,22 +27,15 @@ target_link_libraries(harbour-oura
 )
 target_include_directories(harbour-oura PRIVATE ${SAILFISHAPP_INCLUDE_DIRS})
 
-# --- Rust BLE helper (prebuilt by build-helper.sh; NOT compiled here) -------
-option(OURA_INSTALL_HELPER "Install the prebuilt helper to libexec/harbour-oura" ON)
-set(OURA_HELPER_BINARY "${CMAKE_SOURCE_DIR}/prebuilt/oura-sailfish-helper")
-if(OURA_INSTALL_HELPER)
-    if(EXISTS "${OURA_HELPER_BINARY}")
-        # Relative "libexec" installs under CMAKE_INSTALL_PREFIX (/usr in the
-        # Sailfish SDK / mb2), i.e. /usr/libexec/harbour-oura on device.
-        install(PROGRAMS "${OURA_HELPER_BINARY}" DESTINATION libexec/harbour-oura)
-    else()
-        message(FATAL_ERROR
-            "Prebuilt helper not found at:\n"
-            "  ${OURA_HELPER_BINARY}\n"
-            "Run ./build-helper.sh first to cross-build the Rust helper, or\n"
-            "configure with -DOURA_INSTALL_HELPER=OFF for host dev builds.")
-    endif()
+# One packaged executable. Run the linked Rust CLI in a child for process isolation.
+set(OURA_BACKEND "${CMAKE_SOURCE_DIR}/prebuilt/liboura_sailfish_helper.a")
+if(NOT EXISTS "${OURA_BACKEND}")
+    message(FATAL_ERROR "Run ./build-helper.sh to cross-build the Rust backend")
 endif()
+set_target_properties(harbour-oura PROPERTIES POSITION_INDEPENDENT_CODE ON
+    LINK_FLAGS "-pie -Wl,--exclude-libs,ALL -Wl,--gc-sections")
+target_link_libraries(harbour-oura "${OURA_BACKEND}" dl pthread m rt util)
+install(FILES src/DBUS-COPYING DESTINATION share/harbour-oura)
 
 install(TARGETS harbour-oura RUNTIME DESTINATION bin)
 # Fixtures live only in the qrc; skip installing them alongside the QML.

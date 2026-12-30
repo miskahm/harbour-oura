@@ -37,7 +37,7 @@ Silica QML UI  ──>  OuraController (C++)  ──JSON CLI──>  oura-sailfi
                                                          └─ oura-summary (metrics)
 ```
 
-The UI never blocks: every operation is an async `QProcess` call returning a JSON envelope. The helper is installed at `/usr/libexec/harbour-oura/oura-sailfish-helper`; ring data lives in `~/.local/share/harbour-oura/harbour-oura/` (`oura.db`, `oura.key`, `settings.json`, `debug.log`).
+The UI never blocks: every operation is an async `QProcess` call returning a JSON envelope. The app launches its own executable with `--oura-helper` to run the linked Rust backend in a child process. Ring data lives in `~/.local/share/harbour-oura/harbour-oura/` (`oura.db`, `oura.key`, `settings.json`, `debug.log`).
 
 ## Pairing a ring
 
@@ -46,7 +46,7 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 3. Alternatively, import an existing 32-hex-character auth key under **Ring → Auth key**.
 4. Tap **Sync now**. Data is drained from the ring and committed to `oura.db`.
 
-> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The RPM here targets OpenRepos/Chum rather than Harbour (it ships a second ELF, the helper).
+> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The local 0.3.1 build links the Rust backend into one executable and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
 
 ## Routes integration
 
@@ -67,17 +67,17 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 - `qml/` — Silica UI (`pages/`, `cover/`, `components/`, `fixtures/` embedded via qrc).
 - `src/` — C++ `OuraController` and `main.cpp`.
 - `rpm/`, `CMakeLists.txt`, `harbour-oura.desktop` — packaging.
-- `build-helper.sh` — cross-builds the helper in the `sfbuild` podman container and writes `prebuilt/oura-sailfish-helper`.
+- `build-helper.sh` — cross-builds the helper in the `sfbuild` podman container and writes `prebuilt/liboura_sailfish_helper.a`.
 - `PLAN.md` — architecture and CLI/controller/UI contracts.
 
 ### Build the helper
 
 ```sh
-./build-helper.sh            # cross-build aarch64 in sfbuild -> prebuilt/oura-sailfish-helper
+./build-helper.sh            # cross-build aarch64 in sfbuild -> prebuilt/liboura_sailfish_helper.a
 ./build-helper.sh --host     # host build for quick CLI testing
 ```
 
-The cross build expects the Sailfish SDK (`sfbuild` container) to have a Rust toolchain (`rustup` in `/home/mersdk/.cargo`). `backend/helper/examples/seed_demo.rs` regenerates the demo fixtures:
+The cross build expects the Sailfish SDK (`sfbuild` container) to have Rust 1.101.0 (`rustup` in `/home/mersdk/.cargo`). `backend/helper/examples/seed_demo.rs` regenerates the demo fixtures:
 
 ```sh
 cd backend
@@ -86,13 +86,9 @@ cargo run -q -p oura-sailfish-helper --example seed_demo -- /tmp/oura-demo/oura.
 
 ### Build the RPM
 
-Inside the `sfbuild` container, using `mb2`:
+Run `./build.sh` from the repository root. It starts the configured SDK container, rebuilds the Rust archive with Cargo’s locked mode, stages just the packaging inputs and invokes mb2. The aarch64 RPM is written to `dist/`. The Rust archive is generated locally and excluded from Git.
 
-```sh
-podman run --rm -u root -v "$PWD":/home/mersdk/project coderus/sailfishos-platform-sdk \
-  bash -c "chown -R 100000:100000 /home/mersdk/project && rm -rf /home/mersdk/project/.mb2 /home/mersdk/project/RPMS"
-# or use a persistent build container
-```
+Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.sh root@phone` to exercise the packaged CLI with a temporary synthetic database. The test uses an Ed25519 SSH key and leaves the ring database untouched.
 
 ### Install on device
 

@@ -2,7 +2,7 @@
 # Build the Rust helper binary `oura-sailfish-helper`.
 #
 # Default: cross-build for Sailfish OS aarch64 inside the `sfbuild` podman
-# container and install the stripped binary into prebuilt/oura-sailfish-helper.
+# container and install the static library into prebuilt/liboura_sailfish_helper.a.
 #
 # Usage:
 #   ./build-helper.sh                # cross-build in sfbuild -> prebuilt/
@@ -20,7 +20,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONTAINER="${SFBUILD_CONTAINER:-sfbuild}"
 TARGET="${SFBUILD_TARGET:-SailfishOS-5.2.0.15-aarch64}"
 SYSROOT="${SFBUILD_SYSROOT:-/srv/mer/targets/${TARGET}}"
-OUT="${ROOT}/prebuilt/oura-sailfish-helper"
+OUT="${ROOT}/prebuilt/liboura_sailfish_helper.a"
 MODE="cross"
 
 while [ $# -gt 0 ]; do
@@ -37,10 +37,10 @@ done
 
 if [ "$MODE" = "host" ]; then
     cd "$ROOT/backend"
-    cargo build --release -p oura-sailfish-helper
+    cargo build --locked --release -p oura-sailfish-helper
     BIN="$ROOT/backend/target/release/oura-sailfish-helper"
     echo "built host helper: $BIN"
-    if [ "$OUT" != "$ROOT/prebuilt/oura-sailfish-helper" ]; then
+    if [ "$OUT" != "$ROOT/prebuilt/liboura_sailfish_helper.a" ]; then
         mkdir -p "$(dirname "$OUT")"
         cp "$BIN" "$OUT"
         echo "copied to: $OUT"
@@ -108,12 +108,13 @@ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=\"-C link-arg=-B\$BINDIR
 export PKG_CONFIG_ALLOW_CROSS=1
 export PKG_CONFIG_PATH=\"\$SYSROOT/usr/lib64/pkgconfig:\$SYSROOT/usr/share/pkgconfig\"
 export PKG_CONFIG_LIBDIR=\"\$SYSROOT/usr/lib64/pkgconfig:\$SYSROOT/usr/share/pkgconfig\"
-cargo build --release --locked --target aarch64-unknown-linux-gnu -p oura-sailfish-helper 2>/dev/null || cargo build --release --target aarch64-unknown-linux-gnu -p oura-sailfish-helper
-file target/aarch64-unknown-linux-gnu/release/oura-sailfish-helper
+rustc --version | grep -q '^rustc 1[.]101[.]0 ' || { echo 'Expected Rust 1.101.0 in the SDK' >&2; exit 1; }
+cargo build --release --locked --lib --target aarch64-unknown-linux-gnu -p oura-sailfish-helper
+file target/aarch64-unknown-linux-gnu/release/liboura_sailfish_helper.a
 "
 
 mkdir -p "$(dirname "$OUT")"
-podman cp "$CONTAINER:$WORK/backend/target/aarch64-unknown-linux-gnu/release/oura-sailfish-helper" "$OUT"
-chmod 0755 "$OUT"
+podman cp "$CONTAINER:$WORK/backend/target/aarch64-unknown-linux-gnu/release/liboura_sailfish_helper.a" "$OUT"
+chmod 0644 "$OUT"
 echo "==> installed: $OUT"
 file "$OUT"

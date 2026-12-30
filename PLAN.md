@@ -25,7 +25,7 @@ Target: Sailfish OS 5.2, Qt 5.6 / QML 2.6, `aarch64`, built with the
 │  QML pages ──► OuraController (Q_PROPERTY + Q_INVOKABLE)     │
 │                  │ QProcess (JSON CLI)                      │
 │                  ▼                                           │
-│  /usr/libexec/harbour-oura/oura-sailfish-helper (Rust)       │
+│  /usr/bin/harbour-oura --oura-helper (Rust)       │
 │    ├─ oura-link / oura-protocol / oura-store (open_oura)     │
 │    └─ oura-summary (open_health)                             │
 └─────────────────────────────────────────────────────────────┘
@@ -33,9 +33,7 @@ Target: Sailfish OS 5.2, Qt 5.6 / QML 2.6, `aarch64`, built with the
 
 Why a separate Rust helper: the ring protocol + decode + summary crates already
 exist as Rust; reimplementing them in C++ would be slower and error-prone. The app
-itself stays a small, conventional Sailfish Qt app. Trade-off: a second ELF under
-`/usr/libexec`, which is acceptable for OpenRepos/Chum but not for the Harbour
-store's single-ELF rule (documented in README).
+itself stays a small, conventional Sailfish Qt app. The Rust code runs in a child process of the same packaged executable.
 
 ### Repository layout
 
@@ -67,7 +65,7 @@ harbour-oura/
 │   ├── third_party/open_oura/crates/{oura-protocol,oura-link,oura-analysis,oura-store}
 │   ├── third_party/open_health/crates/oura-summary
 │   └── helper/                 # bin: oura-sailfish-helper
-├── prebuilt/oura-sailfish-helper  # aarch64 binary produced by build-helper.sh
+├── prebuilt/liboura_sailfish_helper.a  # static archive produced by build-helper.sh
 ├── tests/                      # host-side tests / sample tools
 └── dist/                       # built RPMs
 ```
@@ -144,8 +142,7 @@ Data lives under `QStandardPaths::writableLocation(QStandardPaths::AppDataLocati
 - `settings.json` — `{"demoMode":false,"ringAddress":"","ringName":"","hourlyDays":7}`
 - `debug.log`
 
-Helper lookup order: `OURA_HELPER` env var → `applicationDirPath()/oura-sailfish-helper`
-→ `/usr/libexec/harbour-oura/oura-sailfish-helper` → `oura-sailfish-helper` in PATH.
+The controller runs its own executable with `--oura-helper` and the command arguments. The Rust CLI runs before Qt initializes.
 
 `main.cpp` creates the controller, sets it as context property `oura`, creates the
 QQuickView via `SailfishApp::createView()`, sets `qml/harbour-oura.qml`, and calls
@@ -283,15 +280,14 @@ hourly HR bars. Qt resource `qml/fixtures/fixtures.qrc` maps `:/fixtures/...`.
 - CMake minimum 3.1, C++14, Qt5 Core/Qml/Quick/Network + pkg-config sailfishapp,
   `AUTOMOC`, qrc for fixtures.
 - Install main binary `harbour-oura` → `%{_bindir}`, QML → `%{_datadir}/harbour-oura/qml`,
-  icons, desktop file, helper prebuilt → `/usr/libexec/harbour-oura/`.
-- RPM spec packages the libexec helper in `%files`.
+  icons, desktop file and D-Bus license notice.
   `Requires:` for BlueZ/DBus dependencies will be auto-detected; verify `ldd` on
   the built helper.
 - `build-helper.sh`: copy backend to `/home/mersdk/oura-backend` in `sfbuild`, install
   Rust toolchain in container or host-cross compile, target
   `aarch64-unknown-linux-gnu` with linker `/opt/cross/bin/aarch64-meego-linux-gnu-gcc`
   and sysroot `/srv/mer/targets/SailfishOS-5.2.0.15-aarch64` (note sysroot layout
-  and library path), build `--release`, strip, copy to `prebuilt/`.
+  and library path), build `--release --locked --lib`, copy to `prebuilt/`.
 - Device deploy/test recipes: build RPMs under `dist/` and install on a
   Sailfish OS 5.2 device over SSH. Still no physical ring/auth key, so BLE
   pairing/sync/live-HR against real hardware remains untested (helper `scan`
@@ -305,10 +301,7 @@ hourly HR bars. Qt resource `qml/fixtures/fixtures.qrc` maps `:/fixtures/...`.
 - C++ host syntax/compile if Qt5 dev available (else mb2 build).
 - QML static checks (parse/open with `qmlscene` if available; at minimum grep for
   forbidden imports/types and known traps).
-- `build-helper.sh` produces aarch64 ELF; `file`, `ldd` (via qemu/sysroot or `readelf`)
-  checks.
-- `mb2` aarch64 RPM build; inspect RPM contents (`rpm -qlp`), ensure helper in
-  `/usr/libexec/harbour-oura/` and QML fixtures included.
+- Verify the static archive, then inspect the linked RPM and exercise `--oura-helper` on the phone.
 - Device smoke test / BLE pairing and sync on a Sailfish OS device with a ring.
 
 ## Open blockers / risks
