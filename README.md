@@ -46,14 +46,14 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 3. Alternatively, import an existing 32-hex-character auth key under **Ring → Auth key**.
 4. Tap **Sync now**. Data is drained from the ring and committed to `oura.db`.
 
-> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). The local 0.3.1 build links the Rust backend into one executable and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
+> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). Version 0.3.1 links the Rust backend into one executable and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
 
 ## Routes integration
 
 Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes/releases/latest) and Oura 0.3.0 or later on the same phone. Allow Documents access in both apps. Sharing is manual.
 
-1. In Routes, choose **Oura sync → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
-2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura sync** to see available steps, active calories and sleep scores. Demo data cannot be shared.
+1. In Routes, choose **Oura → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
+2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura** to see available steps, active calories and sleep scores. Demo data cannot be shared.
 
 <img src="screenshots/routes.png" width="260" alt="Workouts shared from Routes using synthetic data">
 
