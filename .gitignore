@@ -44,3 +44,12 @@ prebuilt/*.tmp
 oura-v*.json
 workouts-v*.json
 prebuilt/*.a
+
+# Local-only proprietary Oura model artifacts and decryption key
+notes/
+local/
+*.pt
+*.pth
+*.ptl
+*.pte
+*.onnx
