@@ -17,7 +17,8 @@ use oura_protocol::protocol;
 /// Upper bound on the BLE connect + service-discovery + subscribe phase. CoreBluetooth
 /// imposes no deadline itself, so without this a ring that won't complete the GATT
 /// handshake hangs the caller forever.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+// A real Jolla reconnect took 23 seconds before GATT discovery began.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(if cfg!(target_os = "linux") { 55 } else { 30 });
 
 /// Bluetooth SIG company identifier of Oura Health Oy, carried in the ring's
 /// manufacturer-specific advertising data.
@@ -185,6 +186,29 @@ fn cached_only(props: &PeripheralProperties) -> bool {
     cfg!(target_os = "linux") && props.rssi.is_none()
 }
 
+// A device may disappear between GetManagedObjects and Device1.GetAll.
+// Ignore just that object, preserving adapter and permission errors.
+fn vanished_device(message: &str) -> bool {
+    message.contains("UnknownObject")
+        || (message.contains("GetAll") && message.contains("org.freedesktop.DBus.Properties")
+            && message.contains("doesn't exist"))
+}
+
+async fn read_properties(p: &Peripheral) -> Result<Option<PeripheralProperties>> {
+    match p.properties().await {
+        Ok(props) => Ok(props),
+        Err(btleplug::Error::DeviceNotFound) => Ok(None),
+        Err(e) if vanished_device(&e.to_string()) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn known_target(id: &str, requested: Option<&str>, props: &PeripheralProperties, name: &str) -> bool {
+    requested.is_some_and(|target| id.eq_ignore_ascii_case(target))
+        && props.services.contains(&protocol::OURA_SERVICE)
+        && is_oura_ring(props, name)
+}
+
 /// Scan for Oura rings (see [`is_oura_ring`]), filtered by case-insensitive name
 /// substring. Returns candidates sorted by signal strength (strongest first).
 pub async fn scan(name_contains: &str, timeout: Duration) -> Result<Vec<Discovered>> {
@@ -196,7 +220,7 @@ pub async fn scan(name_contains: &str, timeout: Duration) -> Result<Vec<Discover
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(400)).await;
         for p in adapter.peripherals().await? {
-            let Some(props) = p.properties().await? else {
+            let Some(props) = read_properties(&p).await? else {
                 continue;
             };
             if !is_oura_ring(&props, name_contains) || cached_only(&props) {
@@ -234,14 +258,33 @@ impl BleTransport {
         scan_timeout: Duration,
     ) -> Result<Self> {
         let adapter = first_adapter().await?;
-        adapter.start_scan(scan_filter()).await?;
-
-        let deadline = Instant::now() + scan_timeout;
+        // A bonded BlueZ device may be connectable without a fresh RSSI.
+        // Only try the exact requested path, never an arbitrary cached ring.
         let mut chosen: Option<(Peripheral, i16)> = None;
-        while Instant::now() < deadline {
+        #[cfg(target_os = "linux")]
+        if let Some(target) = address {
+            for p in adapter.peripherals().await? {
+                let id = p.id().to_string();
+                if !id.eq_ignore_ascii_case(target) {
+                    continue;
+                }
+                if let Some(props) = read_properties(&p).await? {
+                    if known_target(&id, address, &props, name_contains) {
+                        chosen = Some((p, props.rssi.unwrap_or(i16::MIN)));
+                        break;
+                    }
+                }
+            }
+        }
+        let scanning = chosen.is_none();
+        if scanning {
+            adapter.start_scan(scan_filter()).await?;
+        }
+        let deadline = Instant::now() + scan_timeout;
+        while scanning && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(400)).await;
             for p in adapter.peripherals().await? {
-                let Some(props) = p.properties().await? else {
+                let Some(props) = read_properties(&p).await? else {
                     continue;
                 };
                 if !is_oura_ring(&props, name_contains) {
@@ -269,7 +312,9 @@ impl BleTransport {
                 break;
             }
         }
-        let _ = adapter.stop_scan().await;
+        if scanning {
+            let _ = adapter.stop_scan().await;
+        }
 
         let (peripheral, _) = chosen.ok_or(Error::DeviceNotFound)?;
 
@@ -392,6 +437,22 @@ mod tests {
         assert!(cached_only(&props));
         props.rssi = Some(-80);
         assert!(!cached_only(&props));
+    }
+
+    #[test]
+    fn direct_connect_needs_exact_selected_oura_service() {
+        let ring = advertisement(Some("Oura Ring"), true, None);
+        let other = advertisement(Some("Oura Ring"), false, Some(OURA_COMPANY_ID));
+        assert!(known_target("ring", Some("ring"), &ring, "Oura"));
+        assert!(!known_target("ring", None, &ring, "Oura"));
+        assert!(!known_target("other", Some("ring"), &ring, "Oura"));
+        assert!(!known_target("ring", Some("ring"), &other, "Oura"));
+    }
+
+    #[test]
+    fn disappearing_device_is_skipped_but_permissions_are_not() {
+        assert!(vanished_device(r#"Method "GetAll" with signature "s" on interface "org.freedesktop.DBus.Properties" doesn't exist"#));
+        assert!(!vanished_device("GetAll: Access denied"));
     }
 
     #[test]

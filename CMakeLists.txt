@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.1)
-project(harbour-oura VERSION 0.6.2 LANGUAGES CXX)
+project(harbour-oura VERSION 0.6.4 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 14)

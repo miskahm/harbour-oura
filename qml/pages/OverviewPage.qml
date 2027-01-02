@@ -13,6 +13,7 @@ Page {
 
     // --- data ---------------------------------------------------------------
 
+    readonly property bool paired: oura.hasKey && oura.ringAddress.length > 0
     readonly property int tab: pager.currentIndex
     property var battery: Format.parseJson(oura.ringInfoJson).battery_percent
     onHasDataChanged: if (!hasData) pager.currentIndex = 0
@@ -250,14 +251,15 @@ Page {
 
                     Label {
                         width: parent.width
-                        text: qsTr("No data yet")
+                        text: page.paired ? qsTr("Ring paired") : qsTr("No data yet")
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeExtraLarge
                     }
 
                     Label {
                         width: parent.width
-                        text: qsTr("Pair your ring and sync to see sleep, HRV and activity here. \u201cEnable demo mode\u201d in Settings shows sample data instead.")
+                        text: page.paired ? qsTr("Use Sync now below to load your ring data. Sleep and activity will appear here as they become available.")
+                                          : qsTr("Pair your ring and sync to see sleep, HRV and activity here. \u201cEnable demo mode\u201d in Settings shows sample data instead.")
                         color: Theme.secondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.Wrap
@@ -269,7 +271,7 @@ Page {
 
                         Button {
                             width: (parent.width - parent.spacing) / 2
-                            text: qsTr("Pair your ring")
+                            text: page.paired ? qsTr("My ring") : qsTr("Pair your ring")
                             onClicked: pageStack.push(Qt.resolvedUrl("RingPage.qml"))
                         }
 

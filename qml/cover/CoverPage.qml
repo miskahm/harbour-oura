@@ -39,7 +39,7 @@ CoverBackground {
 
     property int preferredSlide: 0
     property int slide: availableSlides.indexOf(preferredSlide) >= 0
-                        ? preferredSlide : (slideCount ? availableSlides[0] : 0)
+                        ? preferredSlide : (availableSlides.length ? availableSlides[0] : 0)
     property int slideCount: availableSlides.length
 
     // Reserve the home-screen action bar when the cover is hosted by the

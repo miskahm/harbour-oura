@@ -23,17 +23,27 @@ Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
 
 ## Screenshots
 
-![Overview page with demo data](screenshots/overview-dark.png)
+Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Select an image for the full-size view.
 
 <p>
-  <img src="screenshots/overview-details.png" width="240" alt="Overview vitals and symptom radar">
-  <img src="screenshots/history-sleep.png" width="240" alt="History: sleep stages and signals">
-  <img src="screenshots/history-activity.png" width="240" alt="History: activity">
+  <a href="screenshots/overview-dark.png"><img src="screenshots/overview-dark.png" width="240" alt="Today with sleep and activity"></a>
+  <a href="screenshots/overview-details.png"><img src="screenshots/overview-details.png" width="240" alt="Vitals and symptom radar"></a>
+  <a href="screenshots/my-health.png"><img src="screenshots/my-health.png" width="240" alt="My Health and sleep timing"></a>
 </p>
 <p>
-  <img src="screenshots/history-sleep-details.png" width="240" alt="History: sleep metrics and hourly heart rate">
-  <img src="screenshots/ring.png" width="240" alt="Ring pairing and live heart rate">
-  <img src="screenshots/settings.png" width="240" alt="Settings">
+  <a href="screenshots/history-sleep.png"><img src="screenshots/history-sleep.png" width="240" alt="Sleep history"></a>
+  <a href="screenshots/history-sleep-details.png"><img src="screenshots/history-sleep-details.png" width="240" alt="Sleep stages and hourly heart rate"></a>
+  <a href="screenshots/history-activity.png"><img src="screenshots/history-activity.png" width="240" alt="Activity and step goal"></a>
+</p>
+<p>
+  <a href="screenshots/trends.png"><img src="screenshots/trends.png" width="240" alt="Steps with a selected day"></a>
+  <a href="screenshots/tags.png"><img src="screenshots/tags.png" width="240" alt="Daily tags"></a>
+  <a href="screenshots/menu.png"><img src="screenshots/menu.png" width="240" alt="Menu and Rest Mode"></a>
+</p>
+<p>
+  <a href="screenshots/ring.png"><img src="screenshots/ring.png" width="240" alt="Ring and live heart rate controls"></a>
+  <a href="screenshots/settings.png"><img src="screenshots/settings.png" width="240" alt="Activity and privacy preferences"></a>
+  <a href="screenshots/routes.png"><img src="screenshots/routes.png" width="240" alt="Synthetic workouts from Routes"></a>
 </p>
 
 ## How it works
@@ -49,10 +59,10 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 
 ## Pairing a ring
 
-1. If the ring is linked to the official Oura app, factory-reset it (remove it from the app) first. Pairing erases ring data and the ring can only be paired with one host.
-2. Open **Ring**, tap **Scan**, select your ring, and confirm. The app authenticates and stores a 16-byte auth key in `oura.key` (mode 0600).
-3. Alternatively, import an existing 32-hex-character auth key under **Ring → Auth key**.
-4. Tap **Sync now**. Data is drained from the ring and committed to `oura.db`.
+1. Sync any unsaved data before switching phones. A [factory reset](https://support.ouraring.com/hc/en-us/articles/360025446854-Factory-Reset-an-Oura-Product) erases the ring’s unsynced data. Removing a phone’s Bluetooth bond alone does not reset the ring.
+2. Place the ring on its powered charger near Jolla. Use **My ring → Guided setup** and select the ring from a fresh scan. After a reset, the previous Bluetooth address may be stale.
+3. Confirm pairing. If Sailfish denies the Bluetooth pairing request, pair the ring under **Settings → Bluetooth**, then return to the app and scan again. The app checks the system bond before installing its app key. It stores that key in an owner-only file on the phone.
+4. Tap **Sync now**. The app can reconnect to the saved Oura device even when a scan reports no signal strength.
 
 > SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). Version 0.3.1 links the Rust backend into one executable and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
 
@@ -62,8 +72,6 @@ Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes/relea
 
 1. In Routes, choose **Oura → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
 2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura** to see available steps, active calories and sleep scores. Demo data cannot be shared.
-
-<img src="screenshots/routes.png" width="260" alt="Workouts shared from Routes using synthetic data">
 
 Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `workouts-v1.json`. Sharing replaces `oura-v1.json`, and **Remove my file** deletes that ring snapshot. Other apps with Documents permission can read these files. The exchange excludes raw GPS coordinates, ring keys and raw events. Share again after changes.
 
@@ -128,6 +136,8 @@ ssh root@<phone> "rpm -Uvh /tmp/harbour-oura-*.aarch64.rpm"
 Every command prints `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message"}}` (except `live-hr`, which streams NDJSON). Commands: `version`, `scan`, `info`, `pair`, `sync`, `summary`, `hourly-hr`, `live-hr`. See `PLAN.md` for the full contract.
 
 ## QA harness & Sailfish gotchas
+
+Run `tests/phone-screenshots.sh root@phone` to capture the installed UI in an isolated demo session. It supplies synthetic tags and workouts, renders only the app pages and writes PNGs to a temporary host folder. Inspect the results before replacing the images in `screenshots/`.
 
 Run the device harnesses against a temporary copy of `/usr/share/harbour-oura/qml`. Bind the copy over that directory in a private mount namespace and set `XDG_DATA_HOME` to an isolated directory owned by the app user. The RPM excludes `qa/` and `tests/`.
 

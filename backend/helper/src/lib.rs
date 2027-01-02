@@ -25,6 +25,7 @@ pub async fn cli_main(skip: usize) -> i32 {
                 // btleplug logs a benign dispatch error after we disconnect.
                 .unwrap_or_else(|_| "warn,oura=info,btleplug=off".into()),
         )
+        .with_writer(std::io::stderr)
         .with_target(false)
         .init();
 

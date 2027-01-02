@@ -160,7 +160,47 @@ async fn info(
 
 // ── pair ────────────────────────────────────────────────────────────────────
 
+// Do this only for an explicitly confirmed pair, never for a background read.
+// A reset ring can resolve all GATT services but stall subscribing until bonded.
+#[cfg(target_os = "linux")]
+fn ensure_bond(address: &str) -> Result<(), HelperError> {
+    use dbus::blocking::{Connection, stdintf::org_freedesktop_dbus::Properties};
+    let missing = || HelperError::new(Code::DeviceNotFound,
+        "This ring address is no longer available. Scan again and select the ring.");
+    let Some((adapter, device)) = address.split_once("/dev_") else {
+        return Err(missing());
+    };
+    let index = adapter.strip_prefix("hci").ok_or_else(missing)?;
+    if index.is_empty() || !index.bytes().all(|c| c.is_ascii_digit())
+        || device.split('_').count() != 6
+        || !device.split('_').all(|part| part.len() == 2 && part.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Err(missing());
+    }
+    let bus = Connection::new_system().map_err(|_| HelperError::new(Code::BleError,
+        "Cannot reach Bluetooth. Check Sailfish Bluetooth settings."))?;
+    let path = format!("/org/bluez/{address}");
+    let iface = "org.bluez.Device1";
+    let device = bus.with_proxy("org.bluez", &path, Duration::from_secs(3));
+    let uuids: Vec<String> = device.get(iface, "UUIDs").map_err(|_| missing())?;
+    if !uuids.iter().any(|u| u.eq_ignore_ascii_case(&oura_protocol::protocol::OURA_SERVICE.to_string())) {
+        return Err(missing());
+    }
+    let paired: bool = device.get(iface, "Paired").map_err(|_| missing())?;
+    if !paired {
+        let pairing = bus.with_proxy("org.bluez", &path, Duration::from_secs(60));
+        let result: Result<(), dbus::Error> = pairing.method_call(iface, "Pair", ());
+        if result.is_err() && !device.get::<bool>(iface, "Paired").unwrap_or(false) {
+            return Err(HelperError::new(Code::BleError,
+                "Bluetooth pairing did not finish. Pair the ring in Sailfish Settings → Bluetooth, then scan again here."));
+        }
+    }
+    Ok(())
+}
+
 async fn pair(address: &str, key_file: &Path, timeout: u64) -> Result<Value, HelperError> {
+    #[cfg(target_os = "linux")]
+    ensure_bond(address)?;
     let client = connect_client(address, timeout).await?;
     let result = async {
         let serial = client.serial().await.unwrap_or_else(|_| "unknown".to_string());
@@ -293,7 +333,7 @@ async fn sync(
         store.upsert_device(&serial, None, info.as_ref())?;
 
         let cursor = store.cursor(&serial)?;
-        tracing::info!(serial, cursor, "syncing events");
+        tracing::info!("syncing events");
 
         let inserted = Cell::new(0u32);
         // Capture any DB error so a failure surfaces loudly instead of being
@@ -349,13 +389,7 @@ async fn sync(
         let outcome = outcome?;
 
         store.set_cursor(&serial, outcome.next_cursor)?;
-        tracing::info!(
-            serial,
-            events_synced = outcome.events_synced,
-            inserted = inserted.get(),
-            next_cursor = outcome.next_cursor,
-            "sync done"
-        );
+        tracing::info!("sync done");
 
         // Pair the newest drained ring timestamp with the host clock, so a later
         // reader has a wall-clock point on this side of a ring clock reset. A

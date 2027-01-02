@@ -516,6 +516,16 @@ void OuraController::pumpQueue()
 
 void OuraController::deliverTaskResult(bool ok, const QJsonObject &data, const QString &error)
 {
+    if (!m_currentTask.args.isEmpty()) {
+        // Keep identifiers, credentials, health data and raw helper errors out of logs.
+        const QString command = m_currentTask.args.first();
+        if (command == "pair" || command == "scan" || command == "info") {
+            const char *result = ok ? "ok" : error.contains("timed out") ? "timeout"
+                : error.contains("Bluetooth pairing") ? "system pairing failed"
+                : error.contains("Scan again") ? "device unavailable" : "failed";
+            qInfo() << "BLE" << command << result;
+        }
+    }
     if (m_currentTask.onResult) {
         m_currentTask.onResult(ok, data, error);
     }
@@ -680,7 +690,7 @@ void OuraController::initialize()
         emit setupRequested();
 
     qInfo() << "initialize: demoMode=" << m_demoMode << "hasKey=" << m_hasKey
-            << "ringAddress=" << m_ringAddress << "db=" << dbPath()
+            << "ringSaved=" << !m_ringAddress.isEmpty()
             << "helper=" << QCoreApplication::applicationFilePath();
 
     if (m_demoMode) {
@@ -764,11 +774,7 @@ void OuraController::pairRing(const QString &address, const QString &name)
               << QStringLiteral("--timeout") << QStringLiteral("20");
     task.onResult = [this, addr, name](bool ok, const QJsonObject &data, const QString &error) {
         if (!ok) {
-            QString msg = error;
-            if (msg.contains(QLatin1String("auth"), Qt::CaseInsensitive)) {
-                msg += QStringLiteral(" Hint: factory-reset the ring, then pair again.");
-            }
-            setErrorText(msg);
+            setErrorText(error);
             return;
         }
         m_setupDone = true;
@@ -1038,7 +1044,7 @@ void OuraController::startLiveHr(int seconds)
     setLiveBpm(0);
     setLiveIbiMs(0);
     setLiveActive(true);
-    qInfo() << "startLiveHr:" << secs << "seconds, address" << m_ringAddress;
+    qInfo() << "startLiveHr:" << secs << "seconds";
     startHelper(m_liveProcess, args);
 }
 

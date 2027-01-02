@@ -19,6 +19,7 @@ adapter = "/org/bluez/hci1"
 ring = adapter + "/dev_00_00_00_00_00_01"
 service = "98ed0001-a541-11e4-b6a0-0002a5d5c51b"
 calls = []
+pair_calls = []
 
 
 class Manager(dbus.service.Object):
@@ -44,6 +45,23 @@ class Adapter(dbus.service.Object):
             raise dbus.exceptions.DBusException("denied", name="org.bluez.Error.NotAuthorized")
 
 
+class Ring(dbus.service.Object):
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+    def Get(self, interface, prop):
+        assert interface == "org.bluez.Device1"
+        if prop == "UUIDs":
+            return dbus.Array([service], signature="s")
+        if prop == "Paired":
+            return dbus.Boolean(False)
+        raise dbus.exceptions.DBusException("unknown property")
+
+    @dbus.service.method("org.bluez.Device1")
+    def Pair(self):
+        pair_calls.append(ring)
+        raise dbus.exceptions.DBusException("denied", name="org.freedesktop.DBus.Error.AuthFailed")
+
+
+device = Ring(name, ring)
 manager = Manager(name, "/")
 controller = Adapter(name, adapter)
 
@@ -78,6 +96,19 @@ if sys.argv[1] == "--phone":
                DBUS_SESSION_BUS_ADDRESS=os.environ["QA_UI_BUS"])
     if env["DBUS_SYSTEM_BUS_ADDRESS"] == env["DBUS_SESSION_BUS_ADDRESS"]:
         raise RuntimeError("requires private test bus")
+    # No real adapter is exposed to this process. A denied BlueZ Pair must
+    # fail before the application generates or installs a ring key.
+    test_key = base / "unpaired.key"
+    response = base / "pair-response.log"
+    with response.open("w") as stream:
+        result = run(["/usr/bin/harbour-oura", "--oura-helper", "pair",
+                      "--address", ring.split("/org/bluez/")[1], "--key-file",
+                      str(test_key), "--timeout", "2"], env, stream)
+    failure = json.loads(response.read_text())
+    assert result != 0 and not failure["ok"] and failure["error"]["code"] == "ble_error"
+    assert "Settings" in failure["error"]["message"]
+    assert pair_calls == [ring] and not test_key.exists()
+    print("QA SYSTEM_PAIR_DENIED_OK")
     settings = data / "settings.json"
     settings.write_text(json.dumps(dict(ringName="QA isolated ring", setupDone=True,
                                         ringAddress="hci0/dev_00_00_00_00_00_01")))

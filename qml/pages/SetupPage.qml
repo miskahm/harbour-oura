@@ -59,7 +59,7 @@ Page {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: page.paired ? qsTr("Your key is stored on this phone. Open My ring to sync your data.")
-                    : page.selected ? qsTr("Pair with %1?\n%2\n\nApprove any Bluetooth prompt. Your ring key stays on this phone.")
+                    : page.selected ? qsTr("Pair with %1?\n%2\n\nApprove any Bluetooth prompt. If Sailfish requires it, pair in Settings → Bluetooth, then scan again here. Your key stays on this phone.")
                                       .arg(page.selected.name).arg(page.selected.id)
                     : !page.scanned ? qsTr("Turn on Bluetooth. Put your ring on its powered charger near this phone. Disconnect it from other phones.")
                     : oura.busy ? qsTr("Keep your ring on the charger.")
@@ -69,7 +69,7 @@ Page {
             Label {
                 width: parent.width
                 visible: !page.paired && !page.selected
-                text: qsTr("Already reset the ring? Remove its old pairing in Sailfish Bluetooth settings before scanning. A factory reset erases unsynced data.")
+                text: qsTr("If the ring was reset, its Bluetooth address may have changed. Scan again before pairing. A factory reset erases unsynced data.")
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
