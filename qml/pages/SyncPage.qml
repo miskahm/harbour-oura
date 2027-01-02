@@ -25,7 +25,7 @@ Page {
                 width: parent.width - 2*x
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
-                text: (page.ring ? "Share steps, active calories and sleep scores."
+                text: (page.ring ? (oura.hideCalories ? "Share steps and sleep scores." : "Share steps, active calories and sleep scores.")
                                  : "Share sport, date, time, duration and distance. GPS stays private.")
                     + " Each share replaces your file in Documents/Routes. Other apps with Documents access can read it. Share again after changes."
             }
@@ -33,7 +33,7 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: page.ring ? "Share ring data" : "Share workouts"
                 onClicked: {
-                    page.result = page.ring ? exchange.publishRing(oura.summaryJson, oura.demoMode)
+                    page.result = page.ring ? exchange.publishRing(oura.summaryJson, oura.demoMode, oura.hideCalories)
                                             : exchange.publishWorkouts(tracker.history)
                     page.refresh()
                 }

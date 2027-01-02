@@ -1,4 +1,5 @@
 import QtQuick 2.6
+import QtTest 1.0 as QuickTest
 import Sailfish.Silica 1.0
 
 // Temporary on-device QA harness (not part of the app package).
@@ -8,8 +9,38 @@ import Sailfish.Silica 1.0
 Page {
     id: qa
 
-    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "SettingsPage.qml"]
+    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "MenuPage.qml", "SettingsPage.qml", "TagsPage.qml", "TrendsPage.qml", "SyncPage.qml"]
     property int state: 0
+    QuickTest.TestEvent { id: events }
+
+    function findNamed(item, name) {
+        if (item.objectName === name) return item;
+        if (!item.children) return null;
+        for (var i = 0; i < item.children.length; ++i) {
+            var found = findNamed(item.children[i], name);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function swipe(item, dx, dy) {
+        var x = item.width * (dx > 0 ? 0.15 : 0.85);
+        var y = item.height * (dy ? 0.75 : item.objectName === "dashboardPager" ? 0.14 : 0.5);
+        events.mousePress(item, x, y, Qt.LeftButton, Qt.NoModifier, 10);
+        events.mouseMove(item, x + (dx ? (dx > 0 ? 5 : -5) : 0), y, 15, Qt.LeftButton);
+        for (var i = 1; i <= 12; ++i)
+            events.mouseMove(item, x + dx * i / 12, y + dy * i / 12, 12, Qt.LeftButton);
+        if (item.objectName === "trendScrubber" && !item.pressed) log("SCRUB_ERROR chart lost pointer");
+        events.mouseRelease(item, x + dx, y + dy, Qt.LeftButton, Qt.NoModifier, 10);
+    }
+
+    property int dashboardStep: 0
+    property int nightTest: 0
+    property int tabTest: 0
+
+    function tap(item) {
+        events.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, Qt.NoModifier, 15);
+    }
     property int idx: 0
     property int dialogIdx: 0
     property int waits: 0
@@ -24,6 +55,7 @@ Page {
     property int truncatedButtons: 0
     property int badTexts: 0
     property int ticks: 0
+    property bool setupSeen: false
     property var textLog: []
 
     function log(msg) {
@@ -74,11 +106,15 @@ Page {
         try {
             walkInner(item, root, path, depth, stats, inheritedOverflow);
         } catch (e) {
-            log("WALK_ERROR " + path + " err=" + e);
+            log("WALK_ERROR " + path + " err=" + e + " stack=" + e.stack);
         }
     }
 
     function walkInner(item, root, path, depth, stats, inheritedOverflow) {
+        if (item.objectName === "dashboardPager") {
+            walk(item.currentItem, item.currentItem, path + "/tab", depth + 1, stats, false);
+            return;
+        }
         if (item !== root && item.__silica_dialog !== undefined) {
             return;
         }
@@ -178,7 +214,15 @@ Page {
         onTriggered: qa.step()
     }
 
+    // QtTest pointer events process the event loop during their delays.
+    property bool sendingEvents: false
     function step() {
+        if (sendingEvents) return;
+        sendingEvents = true;
+        try { advanceTest(); } finally { sendingEvents = false; }
+    }
+
+    function advanceTest() {
         ticks++;
         if (ticks > 1200) {
             log("TICK_BUDGET_EXCEEDED");
@@ -189,7 +233,7 @@ Page {
             stepInner();
         } catch (e) {
             log("STEP_ERROR state=" + state + " idx=" + idx + " dlg=" + dialogIdx
-                + " page=" + currentName + " err=" + e);
+                + " page=" + currentName + " err=" + e + " stack=" + e.stack);
             if (state >= 1 && state <= 4) {
                 state = 4;
             } else {
@@ -210,7 +254,156 @@ Page {
         log("ALL_DONE");
     }
 
+    function setMonth(item) {
+        if (item.days === 7 && item.dataSet !== undefined) {
+            item.days = 30;
+            return true;
+        }
+        for (var i = 0; i < item.children.length; ++i)
+            if (setMonth(item.children[i])) return true;
+        return false;
+    }
+
+    function clickTab(p, index) {
+        var tabs = findNamed(p, "dashboardTabs");
+        events.mouseClick(tabs, (index + 0.5) * tabs.width / 3, tabs.height / 2,
+                          Qt.LeftButton, Qt.NoModifier, 15);
+    }
+
+    function checkDashboard(p, pager) {
+        var names = ["Today", "Vitals", "My Health 7", "My Health 30"];
+        var expectedTab = [0, 1, 2, 2, 2, 1, 0, 0][dashboardStep];
+        log("GESTURE step=" + dashboardStep + " x=" + pager.contentX + " tab=" + p.tab + " moving=" + pager.moving);
+        if (pager.moving) return;
+        if (p.tab !== expectedTab) {
+            log("SWIPE_ERROR step=" + dashboardStep + " actual=" + p.tab);
+            dashboardStep = 7;
+        }
+        if (dashboardStep === 1 && nightTest < 2) {
+            if (nightTest === 1) {
+                if (p.vitalIndex !== 1) log("VITALS_ERROR earlier night");
+                inspectRoot("PAGE Previous vitals", p);
+                if (textLog.indexOf(p.nights[1].wake_ymd) < 0) log("VITALS_ERROR date");
+            }
+            tap(findNamed(pager.currentItem, nightTest++ === 0 ? "olderNight" : "newerNight"));
+            return;
+        }
+        if (dashboardStep === 1 && p.vitalIndex !== 0) log("VITALS_ERROR latest night");
+        if (dashboardStep < 4) {
+            inspectRoot("PAGE " + names[dashboardStep], p);
+            if (dashboardStep >= 2) {
+                if (textLog.join(" ").indexOf("10 of 14 nights") < 0)
+                    log("TREND_ERROR missing sleep timing");
+                var days = dashboardStep === 2 ? 7 : 30;
+                var expected = (days === 7 ? 7 : 10) + " of " + days + " days recorded";
+                if (textLog.join(" ").indexOf(expected) < 0)
+                    log("TREND_ERROR missing " + expected);
+            }
+        }
+        if (dashboardStep < 7) {
+            var step = dashboardStep++;
+            if (step === 2) {
+                if (!setMonth(pager.currentItem)) log("TREND_ERROR missing month control");
+            } else if (step === 3) {
+                var chart = findNamed(pager.currentItem, "trendScrubber");
+                swipe(chart, chart.width * 0.65, 0);
+            } else if (step === 6) {
+                swipe(pager, 0, -pager.height * 0.45);
+            } else {
+                swipe(pager, pager.width * (step < 2 ? -0.7 : 0.7), 0);
+            }
+            return;
+        }
+        if (pager.currentItem.contentY <= 0) log("SCROLL_ERROR no vertical movement");
+        clickTab(p, 2);
+        tabTest++;
+    }
+
+    property int featureStep: 0
+
+    function checkFeatures(p) {
+        if (currentName === "SettingsPage.qml") {
+            if (featureStep === 0) {
+                tap(findNamed(p, "restModeSwitch"));
+                tap(findNamed(p, "calorieSwitch"));
+                findNamed(p, "maxHeartRateField").text = "184";
+                tap(findNamed(p, "saveMax"));
+                featureStep++;
+                return true;
+            }
+            if (!oura.restMode || !oura.hideCalories || oura.maxHeartRate !== 184)
+                log("PREFERENCE_ERROR rest=" + oura.restMode + " hide=" + oura.hideCalories + " max=" + oura.maxHeartRate);
+        }
+        if (currentName === "TagsPage.qml") {
+            if (featureStep === 1) {
+                p.dateKey = "2026-12-24";
+                findNamed(p, "tagEntry").text = "QA coffee";
+                tap(findNamed(p, "addTag"));
+                featureStep++;
+                return true;
+            }
+            if (featureStep === 2) {
+                if (p.tags.length !== 1 || p.tags[0] !== "QA coffee"
+                    || oura.changeTag(p.dateKey, " QA   COFFEE ", true)
+                    || oura.changeTag("2026-02-31", "test", true)) log("TAG_ERROR validation");
+                tap(findNamed(p, "removeTag"));
+                featureStep++;
+                return true;
+            }
+            if (p.tags.length || !oura.changeTag(p.dateKey, "QA saved", true)) log("TAG_ERROR removal");
+        }
+        if (currentName === "TrendsPage.qml") {
+            var trend = p.chart;
+            if (featureStep === 3) {
+                if (trend.catalog.length !== 20) log("TREND_ERROR calorie filter");
+                p.selector.currentIndex = 3;
+                featureStep++;
+                return true;
+            }
+            if (trend.metricKey !== "steps") log("TREND_ERROR picker");
+            if (oura.demoMode && featureStep === 4) {
+                tap(findNamed(p, "earlierPeriod"));
+                featureStep++;
+                return true;
+            }
+            if (oura.demoMode && featureStep === 5) {
+                if (trend.offset !== 1) log("TREND_ERROR period");
+                trend.days = 365;
+                featureStep++;
+                return true;
+            }
+            if (oura.demoMode && trend.offset !== 0) log("TREND_ERROR period reset");
+            log("FEATURES_OK");
+        }
+        return false;
+    }
+
     function stepInner() {
+        if (ticks === 1 && !oura.demoMode && oura.tags["2026-12-24"]) {
+            if (!setupSeen && oura.tags["2026-12-24"][0] === "QA saved" && oura.restMode
+                    && oura.hideCalories && oura.maxHeartRate === 184
+                    && oura.changeTag("2026-12-24", "QA saved", false))
+                log("RESTART_OK");
+            else log("RESTART_ERROR");
+            tick.stop();
+            return;
+        }
+        if (ticks === 1) {
+            var setup = pageStack.currentPage;
+            if (oura.demoMode) {
+                if (setupSeen) log("SETUP_ERROR unexpected wizard");
+            } else {
+                if (!setupSeen || !setup || setup.step !== 1) {
+                    log("SETUP_ERROR missing wizard");
+                    return;
+                }
+                inspectRoot("PAGE SetupPage.qml", setup);
+                tap(findNamed(setup, "setupSkip"));
+                if (pageStack.currentPage !== qa || oura.busy) log("SETUP_ERROR skip");
+                else log("SETUP_SKIP_OK");
+                return;
+            }
+        }
         if (state === 0) {
             if (idx >= targets.length) {
                 state = 5;
@@ -221,7 +414,8 @@ Page {
             dialogIdx = 0;
             waits = 0;
             log("PUSH " + currentName + " (pageStack=" + pageStack.depth + ")");
-            pageStack.push(Qt.resolvedUrl(currentName), {}, PageStackAction.Immediate);
+            var params = currentName === "SyncPage.qml" ? { ring: true } : {};
+            pageStack.push(Qt.resolvedUrl(currentName), params, PageStackAction.Immediate);
             state = 1;
         } else if (state === 1) {
             var p = pageStack.currentPage;
@@ -241,9 +435,31 @@ Page {
                 return;
             }
             pageRef = p;
+            if (checkFeatures(p)) return;
             log("PAGE_TOP " + currentName + " y=" + p.mapToItem(null, 0, 0).y);
             waits = 0;
-            inspectRoot("PAGE " + currentName, p);
+            if (currentName === "OverviewPage.qml" && oura.demoMode) {
+                var pager = findNamed(p, "dashboardPager");
+                if (dashboardStep === 7 && tabTest > 0) {
+                    if (pager.moving) return;
+                    if (p.tab !== (tabTest === 1 ? 2 : 0)) log("TAP_ERROR tab=" + p.tab);
+                    if (tabTest === 1) {
+                        clickTab(p, 0);
+                        tabTest++;
+                        return;
+                    }
+                    log("GESTURES_OK");
+                } else {
+                    checkDashboard(p, pager);
+                    return;
+                }
+            } else if (currentName === "HistoryPage.qml" && oura.demoMode && p.viewMode === 0) {
+                inspectRoot("PAGE Sleep history", p);
+                p.viewMode = 1;
+                return;
+            } else {
+                inspectRoot("PAGE " + currentName, p);
+            }
             foundDialogs = [];
             collectDialogs(p, foundDialogs, 0);
             log("DIALOGS " + currentName + " count=" + arr(foundDialogs).length);
@@ -350,6 +566,7 @@ Page {
             log("COVER_CREATED");
             state = 6;
         } else if (state === 6) {
+            if (coverObj.activityFooter().indexOf("kcal") >= 0) log("COVER_ERROR calories");
             inspectRoot("COVER_" + coverObj.slide, coverObj, coverObj);
             if (coverObj.availableSlides.indexOf(coverObj.slide) + 1 < coverObj.slideCount) {
                 coverObj.advanceManually(1);

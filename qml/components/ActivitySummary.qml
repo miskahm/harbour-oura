@@ -15,6 +15,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         steps: summary.day ? summary.day.steps : null
         goal: summary.goal
+        paused: oura.restMode
     }
 
     Column {
@@ -23,11 +24,13 @@ Row {
         spacing: Theme.paddingMedium
 
         Metric {
+            visible: !oura.hideCalories
             label: qsTr("Active kcal")
             value: Format.fmtInt(summary.day ? summary.day.active_kcal : null)
             valueSize: Theme.fontSizeLarge
         }
         Metric {
+            visible: !oura.hideCalories
             label: qsTr("Total kcal")
             value: Format.fmtInt(summary.day ? summary.day.total_kcal : null)
             valueSize: Theme.fontSizeLarge

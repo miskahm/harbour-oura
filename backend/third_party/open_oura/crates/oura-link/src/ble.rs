@@ -179,6 +179,12 @@ pub fn name_matches(advertised: &str, needle: &str) -> bool {
     advertised.to_lowercase().contains(&needle)
 }
 
+// BlueZ also enumerates old bonded devices when the ring isn't nearby.
+// A disconnected cache entry has no RSSI. Never present it as a scan hit.
+fn cached_only(props: &PeripheralProperties) -> bool {
+    cfg!(target_os = "linux") && props.rssi.is_none()
+}
+
 /// Scan for Oura rings (see [`is_oura_ring`]), filtered by case-insensitive name
 /// substring. Returns candidates sorted by signal strength (strongest first).
 pub async fn scan(name_contains: &str, timeout: Duration) -> Result<Vec<Discovered>> {
@@ -193,7 +199,7 @@ pub async fn scan(name_contains: &str, timeout: Duration) -> Result<Vec<Discover
             let Some(props) = p.properties().await? else {
                 continue;
             };
-            if !is_oura_ring(&props, name_contains) {
+            if !is_oura_ring(&props, name_contains) || cached_only(&props) {
                 continue;
             }
             let name = props.local_name.unwrap_or_default();
@@ -247,6 +253,10 @@ impl BleTransport {
                     {
                         continue;
                     }
+                }
+                // An existing link can legitimately stop advertising.
+                if cached_only(&props) && !p.is_connected().await.unwrap_or(false) {
+                    continue;
                 }
                 let rssi = props.rssi.unwrap_or(i16::MIN);
                 if chosen.as_ref().map(|(_, r)| rssi > *r).unwrap_or(true) {
@@ -372,6 +382,16 @@ mod tests {
             props.manufacturer_data.insert(id, vec![0x04, 0x40]);
         }
         props
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bonded_cache_is_not_an_advertisement() {
+        let mut props = advertisement(Some("Oura Ring"), true, None);
+        assert!(is_oura_ring(&props, "Oura"));
+        assert!(cached_only(&props));
+        props.rssi = Some(-80);
+        assert!(!cached_only(&props));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.4.0
+Version:    0.6.1
 Release:    1
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
 License:    MIT AND AFL
@@ -14,6 +14,7 @@ BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
+BuildRequires:  pkgconfig(Qt5DBus)
 
 # build-helper.sh supplies the Rust static archive for the target.
 
@@ -49,6 +50,18 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.1-1
+- Guide initial pairing, filter cached scan results and optionally forget the system bond.
+
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.0-1
+- Add a dashboard menu, selectable trends, private tags, Rest Mode and activity preferences.
+
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.5.1-1
+- Add swipe navigation, dated vitals, sleep timing and a Today heart rate chart.
+
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.5.0-1
+- Add Today, Vitals and My Health views, trend comparisons and baseline progress.
+
 * Wed Dec 30 2026 harbour-oura contributors <noreply@example.org> - 0.4.0-1
 - Add a configurable daily step goal and progress rings on Overview, Activity History and the cover.
 

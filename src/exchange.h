@@ -35,7 +35,7 @@ public:
         }
         return publish(rows);
     }
-    Q_INVOKABLE QString publishRing(QString summary, bool demo)
+    Q_INVOKABLE QString publishRing(QString summary, bool demo, bool hideCalories = false)
     {
         if (own != "oura" || demo)
             return "Live ring data required";
@@ -45,7 +45,7 @@ public:
         for (auto key : activity.keys()) {
             auto item = activity.value(key).toObject();
             for (QString field : QStringList { "steps", "active_kcal" })
-                if (item.value(field).isDouble())
+                if ((!hideCalories || field != "active_kcal") && item.value(field).isDouble())
                     days[key].insert(field, item.value(field));
         }
         for (auto value : root.value("nights").toArray()) {

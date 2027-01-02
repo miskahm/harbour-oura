@@ -93,6 +93,14 @@ Page {
                 wrapMode: Text.Wrap
             }
 
+            Button {
+                width: parent.width
+                visible: !oura.ringAddress && !oura.demoMode
+                enabled: !oura.busy
+                text: qsTr("Guided setup")
+                onClicked: pageStack.push(Qt.resolvedUrl("SetupPage.qml"))
+            }
+
             // Saved ring -------------------------------------------------------
 
             SectionTitle {
@@ -156,7 +164,7 @@ Page {
                     Label {
                         width: parent.width
                         visible: oura.ringAddress.length === 0
-                        text: qsTr("Scan for your ring below and pair it. The ring must be factory-reset (or its key imported) before a new phone can connect.")
+                        text: qsTr("Use guided setup or scan below. If you have an existing ring key, import it before pairing.")
                         color: Theme.secondaryColor
                         font.pixelSize: Theme.fontSizeExtraSmall
                         wrapMode: Text.Wrap
@@ -303,7 +311,9 @@ Page {
                             }
 
                             Label {
-                                text: qsTr("bpm")
+                                text: oura.liveActive && oura.liveBpm > 0 && oura.maxHeartRate > 0
+                                      ? qsTr("bpm · %1% of max").arg(Math.round(100 * oura.liveBpm / oura.maxHeartRate))
+                                      : qsTr("bpm")
                                 color: Theme.rgba(Theme.primaryColor, 0.62)
                                 font.pixelSize: Theme.fontSizeExtraSmall
                             }

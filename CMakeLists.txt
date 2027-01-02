@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.1)
-project(harbour-oura VERSION 0.4.0 LANGUAGES CXX)
+project(harbour-oura VERSION 0.6.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt5 COMPONENTS Core Qml Quick Network REQUIRED)
+find_package(Qt5 COMPONENTS Core Qml Quick Network DBus REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED sailfishapp)
 
@@ -22,7 +22,7 @@ add_executable(harbour-oura
 )
 
 target_link_libraries(harbour-oura
-    Qt5::Core Qt5::Qml Qt5::Quick Qt5::Network
+    Qt5::Core Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus
     ${SAILFISHAPP_LIBRARIES}
 )
 target_include_directories(harbour-oura PRIVATE ${SAILFISHAPP_INCLUDE_DIRS})

@@ -86,6 +86,63 @@ Page {
                 onClicked: oura.setDemoMode(!oura.demoMode)
             }
 
+            SectionTitle { text: qsTr("Activity") }
+
+            TextSwitch {
+                objectName: "restModeSwitch"
+                width: parent.width
+                text: qsTr("Rest Mode")
+                description: qsTr("Pause step goals and progress reminders until you switch this off. Recording and sync continue.")
+                checked: oura.restMode
+                onClicked: oura.setRestMode(!oura.restMode)
+            }
+
+            TextSwitch {
+                objectName: "calorieSwitch"
+                width: parent.width
+                text: qsTr("Hide calories")
+                description: qsTr("Hide calorie counts and omit them from new Routes shares. Share again or remove the old file to update an existing snapshot.")
+                checked: oura.hideCalories
+                onClicked: oura.setHideCalories(!oura.hideCalories)
+            }
+
+            Row {
+                width: parent.width
+                spacing: Theme.paddingMedium
+                TextField {
+                    id: maxField
+                    objectName: "maxHeartRateField"
+                    width: parent.width - saveMax.width - parent.spacing
+                    label: qsTr("Max heart rate (bpm)")
+                    placeholderText: label
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: RegExpValidator { regExp: /([1-9][0-9]{0,2})?/ }
+                    text: oura.maxHeartRate ? String(oura.maxHeartRate) : ""
+                    function save() {
+                        oura.setMaxHeartRate(Number(text));
+                        focus = false;
+                    }
+                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                    EnterKey.onClicked: if (acceptableInput) save()
+                }
+                Button {
+                    id: saveMax
+                    objectName: "saveMax"
+                    width: parent.width * 0.35
+                    text: maxField.text.length ? qsTr("Save") : qsTr("Reset")
+                    enabled: maxField.acceptableInput && Number(maxField.text) !== oura.maxHeartRate
+                    onClicked: maxField.save()
+                }
+            }
+
+            Label {
+                width: parent.width
+                text: qsTr("Optional. Show live heart rate as a percentage of your maximum. Clear the field and tap Reset to remove it.")
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+                wrapMode: Text.Wrap
+            }
+
             SectionTitle {
                 text: qsTr("Daily step goal")
             }
@@ -197,7 +254,7 @@ Page {
             Button {
                 text: qsTr("Forget ring")
                 enabled: oura.ringAddress.length > 0 || oura.hasKey
-                onClicked: forgetDlg.open()
+                onClicked: { forgetDlg.removeBond = false; forgetDlg.open() }
             }
 
             // Privacy / about ------------------------------------------------------------
@@ -256,7 +313,8 @@ Page {
     Dialog {
         id: forgetDlg
         canAccept: true
-        onAccepted: oura.forgetRing()
+        property bool removeBond: false
+        onAccepted: oura.forgetRing(removeBond)
 
         // NOTE: lazy Loader + margin anchors, Column fills Loader width —
         // see RingPage pairDlg for why (Loader resizes its item; a
@@ -277,6 +335,15 @@ Page {
 
                 DialogHeader {
                     title: qsTr("Forget ring?")
+                }
+
+                TextSwitch {
+                    width: parent.width
+                    visible: oura.ringAddress.length > 0
+                    text: qsTr("Also remove Bluetooth pairing")
+                    description: qsTr("Use this when moving or resetting the ring. This affects all apps on this phone.")
+                    checked: forgetDlg.removeBond
+                    onClicked: forgetDlg.removeBond = checked
                 }
 
                 Label {

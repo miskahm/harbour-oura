@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QtDBus/QtDBus>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -177,7 +178,12 @@ void OuraController::loadSettings()
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &perr);
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
+            m_setupDone = o.value(QStringLiteral("setupDone")).toBool();
             m_rotateCover = o.value(QStringLiteral("rotateCover")).toBool(true);
+            m_restMode = o.value(QStringLiteral("restMode")).toBool();
+            m_hideCalories = o.value(QStringLiteral("hideCalories")).toBool();
+            const int bpm = o.value(QStringLiteral("maxHeartRate")).toInt();
+            m_maxHeartRate = bpm >= 1 && bpm <= 999 ? bpm : 0;
             const int goal = o.value(QStringLiteral("stepGoal")).toInt();
             if (goal > 0) {
                 m_stepGoal = goal;
@@ -206,26 +212,103 @@ void OuraController::loadSettings()
     updateHasKey();
 }
 
-void OuraController::saveSettings()
+bool OuraController::saveSettings()
 {
     QJsonObject o;
+    o.insert(QStringLiteral("setupDone"), m_setupDone);
     o.insert(QStringLiteral("demoMode"), m_demoMode);
     o.insert(QStringLiteral("rotateCover"), m_rotateCover);
+    o.insert(QStringLiteral("restMode"), m_restMode);
+    o.insert(QStringLiteral("hideCalories"), m_hideCalories);
+    o.insert(QStringLiteral("maxHeartRate"), m_maxHeartRate);
     o.insert(QStringLiteral("stepGoal"), m_stepGoal);
     o.insert(QStringLiteral("ringAddress"), m_ringAddress);
     o.insert(QStringLiteral("ringName"), m_ringName);
     o.insert(QStringLiteral("hourlyDays"), m_hourlyDays);
 
-    QSaveFile f(settingsPath()); // atomic: write temp + rename on commit
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Cannot open settings file for writing:" << f.errorString();
-        return;
+    QSaveFile f(settingsPath());
+    const QByteArray bytes = QJsonDocument(o).toJson(QJsonDocument::Indented);
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
+        setErrorText(tr("Could not save settings."));
+        return false;
     }
-    QTextStream ts(&f);
-    ts << QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    if (!f.commit()) {
-        qWarning() << "Cannot persist settings:" << f.errorString();
+    return true;
+}
+
+void OuraController::setRestMode(bool enabled)
+{
+    if (enabled == m_restMode) return;
+    m_restMode = enabled;
+    if (!saveSettings()) m_restMode = !enabled;
+    emit activityPreferencesChanged();
+}
+
+void OuraController::setHideCalories(bool enabled)
+{
+    if (enabled == m_hideCalories) return;
+    m_hideCalories = enabled;
+    if (!saveSettings()) m_hideCalories = !enabled;
+    emit activityPreferencesChanged();
+}
+
+void OuraController::setMaxHeartRate(int bpm)
+{
+    if (bpm < 0 || bpm > 999 || bpm == m_maxHeartRate) return;
+    const int old = m_maxHeartRate;
+    m_maxHeartRate = bpm;
+    if (!saveSettings()) m_maxHeartRate = old;
+    emit activityPreferencesChanged();
+}
+
+void OuraController::loadTags()
+{
+    const QString path = dataDir() + QStringLiteral("/tags.json");
+    if (!QFile::exists(path)) return;
+    QJsonObject data;
+    QString error;
+    m_tagsReadable = readJsonFile(path, &data, &error);
+    if (m_tagsReadable) m_tags = data.toVariantMap();
+    else setErrorText(tr("Cannot read tags.json. The file has been left unchanged."));
+    emit tagsChanged();
+}
+
+bool OuraController::changeTag(const QString &date, const QString &text, bool add)
+{
+    const QString tag = text.simplified();
+    const QDate day = QDate::fromString(date, Qt::ISODate);
+    if (!day.isValid() || day.toString(Qt::ISODate) != date || tag.isEmpty() || tag.size() > 64)
+        return false;
+    QVariantMap next = tags();
+    QStringList list = next.value(date).toStringList();
+    const int index = list.indexOf(tag);
+    if (add) {
+        if (list.contains(tag, Qt::CaseInsensitive)) return false;
+        list.append(tag);
+    } else {
+        if (index < 0) return false;
+        list.removeAt(index);
     }
+    if (list.isEmpty()) next.remove(date);
+    else next.insert(date, list);
+    if (m_demoMode) {
+        m_demoTags = next;
+    } else {
+        if (!m_tagsReadable) {
+            setErrorText(tr("Cannot update unreadable tags.json."));
+            return false;
+        }
+        QSaveFile file(dataDir() + QStringLiteral("/tags.json"));
+        const QByteArray bytes = QJsonDocument(QJsonObject::fromVariantMap(next)).toJson();
+        if (!file.open(QIODevice::WriteOnly) ||
+            !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
+            file.write(bytes) != bytes.size() || !file.commit()) {
+            setErrorText(tr("Could not save tags."));
+            return false;
+        }
+        m_tags = next;
+    }
+    emit tagsChanged();
+    return true;
 }
 
 void OuraController::updateHasKey()
@@ -271,6 +354,8 @@ void OuraController::setErrorText(const QString &text)
 {
     if (m_errorText != text) {
         m_errorText = text;
+        if (text.contains(QStringLiteral("le-connection-abort-by-local")))
+            m_errorText += tr("\nKeep the ring on its powered charger near this phone. If the ring was reset, forget its old pairing in Sailfish Bluetooth settings and scan again.");
         emit errorTextChanged();
     }
 }
@@ -320,6 +405,7 @@ void OuraController::setDemoModeProperty(bool enabled)
     if (m_demoMode != enabled) {
         m_demoMode = enabled;
         emit demoModeChanged();
+        emit tagsChanged();
     }
 }
 
@@ -596,6 +682,8 @@ void OuraController::loadDemoHourly()
 void OuraController::initialize()
 {
     loadSettings();
+    loadTags();
+    emit activityPreferencesChanged();
     emit rotateCoverChanged();
     emit stepGoalChanged();
     emit demoModeChanged();
@@ -603,6 +691,9 @@ void OuraController::initialize()
     emit ringNameChanged();
     emit hourlyDaysChanged();
     updateHasKey();
+
+    if (!m_setupDone && !m_demoMode && !m_hasKey && m_ringAddress.isEmpty())
+        emit setupRequested();
 
     qInfo() << "initialize: demoMode=" << m_demoMode << "hasKey=" << m_hasKey
             << "ringAddress=" << m_ringAddress << "db=" << dbPath()
@@ -652,6 +743,7 @@ void OuraController::scanRings()
 {
     setErrorText(QString());
     HelperTask task;
+    setScanResultsJson(QStringLiteral("{}"));
     task.busyText = QStringLiteral("Scanning...");
     task.args << QStringLiteral("scan") << QStringLiteral("--timeout") << QStringLiteral("12");
     task.onResult = [this](bool ok, const QJsonObject &data, const QString &error) {
@@ -695,6 +787,7 @@ void OuraController::pairRing(const QString &address, const QString &name)
             setErrorText(msg);
             return;
         }
+        m_setupDone = true;
         setRingAddressProperty(addr);
         const QString trimmedName = name.trimmed();
         setRingNameProperty(trimmedName.isEmpty() ? QStringLiteral("Oura Ring") : trimmedName);
@@ -792,8 +885,41 @@ bool OuraController::saveAuthKey(const QString &hex)
     return true;
 }
 
-void OuraController::forgetRing()
+bool OuraController::finishSetup()
 {
+    if (m_setupDone) return true;
+    m_setupDone = true;
+    if (saveSettings()) return true;
+    m_setupDone = false;
+    return false;
+}
+
+// Only the saved BlueZ object may be removed. Never select by display name.
+static bool removeRingBond(const QString &id)
+{
+    if (!QRegExp("hci[0-9]+/dev_[0-9A-Fa-f]{2}(_[0-9A-Fa-f]{2}){5}").exactMatch(id))
+        return false;
+    const QString path = QStringLiteral("/org/bluez/") + id;
+    auto bus = QDBusConnection::systemBus();
+    auto get = QDBusMessage::createMethodCall("org.bluez", path,
+        "org.freedesktop.DBus.Properties", "Get");
+    get << QStringLiteral("org.bluez.Device1") << QStringLiteral("UUIDs");
+    QDBusReply<QDBusVariant> services = bus.call(get, QDBus::Block, 1500);
+    if (!services.isValid() || !services.value().variant().toStringList().contains(
+            QStringLiteral("98ed0001-a541-11e4-b6a0-0002a5d5c51b"), Qt::CaseInsensitive))
+        return false;
+    auto remove = QDBusMessage::createMethodCall("org.bluez",
+        path.left(path.lastIndexOf('/')), "org.bluez.Adapter1", "RemoveDevice");
+    remove << QVariant::fromValue(QDBusObjectPath(path));
+    return bus.call(remove, QDBus::Block, 2500).type() == QDBusMessage::ReplyMessage;
+}
+
+void OuraController::forgetRing(bool removeBond)
+{
+    if (removeBond && !removeRingBond(m_ringAddress)) {
+        setErrorText(tr("Could not remove the Bluetooth bond. Check Sailfish Bluetooth settings. Your app key was kept."));
+        return;
+    }
     // Stop all helper activity; queued results are discarded via generation bump.
     stopLiveHr();
     ++m_generation;
@@ -802,7 +928,11 @@ void OuraController::forgetRing()
         m_process->kill();
     }
 
-    QFile::remove(keyPath()); // keep oura.db (documented in README/PLAN)
+    if (QFile::exists(keyPath()) && !QFile::remove(keyPath())) {
+        setErrorText(tr("Could not remove the app key."));
+        return;
+    }
+    m_setupDone = true;
     setRingAddressProperty(QString());
     setRingNameProperty(QString());
     setRingInfoJson(QString());
@@ -812,7 +942,7 @@ void OuraController::forgetRing()
     setLiveBpm(0);
     setLiveIbiMs(0);
     updateHasKey();
-    saveSettings();
+    if (!saveSettings()) return;
     setErrorText(QString());
     setInfoText(QStringLiteral("Ring forgotten"));
     qInfo() << "forgetRing: key removed, DB kept at" << dbPath();

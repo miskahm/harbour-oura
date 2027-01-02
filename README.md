@@ -3,7 +3,14 @@
 A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE sync and a local health dashboard.
 
 - **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. The app stores ring data locally and only shares summaries when you choose to.
+- **Guided setup.** On the first unpaired launch, put your ring on its powered charger, tap **Find my ring**, select the ring and confirm pairing. Choose **Skip for now** to dismiss setup across restarts. Reopen it from **My ring → Guided setup**.
 - **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
+- **Today, Vitals and My Health.** Swipe horizontally or tap the tabs. Each tab keeps its scroll position. Tap the active tab to return to the top. Today separates time asleep from time in bed and charts hourly heart rate. A paired ring can start a 30-second heart rate measurement. Use the arrows in Vitals to browse recorded nights. Current-only readings and the symptom radar are hidden when browsing older nights.
+- **Sleep timing.** My Health shows the mean absolute change in bedtime and wake time between consecutive recorded nights over 14 calendar days. Clock differences use the shorter path across midnight. Gaps are skipped.
+- **Trends.** My Health compares the latest 7 or 30 calendar days with the preceding period. Press and slide across a chart to read individual days. Periods end at the latest recorded wake or activity date. Missing values are excluded, recorded zeros count, and the longest measured sleep represents each wake date. Step goal counts use your current target.
+- **Menu → Trends.** Pick one of 22 metrics and browse 7, 30, 90 or 365 days at a time. Bedtime and wake time averages wrap across midnight. Gold dots mark tagged dates. Select a day to read or edit its tags.
+- **Tags.** Add presets or free text by date. Tags stay in an owner-only local file separate from Routes summaries. Demo tags are temporary.
+- **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
 - **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
 - **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 - **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
@@ -71,6 +78,22 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 - `build-helper.sh` — cross-builds the helper in the `sfbuild` podman container and writes `prebuilt/liboura_sailfish_helper.a`.
 - `PLAN.md` — architecture and CLI/controller/UI contracts.
 
+### Dashboard and optional model checks
+
+Run `node tests/trends.cjs` to test the calendar calculations and `tests/smoke.sh` to exercise the helper and demo fixtures.
+
+After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session and private mount namespaces. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to the UI command to overlay its executable and QML temporarily. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks.
+
+For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. The app has no Python dependency.
+
+The RPM uses the model-free Rust summary. The optional host check `python tests/local_models.py` loads trusted local TorchScript files from the ignored `notes/models/` folder using CPU PyTorch 2.8.0. Keep all model assets and keys out of Git and distribution packages. To register the sleep operators, install NumPy and run:
+
+```sh
+PYTHONPATH=/path/to/open_health/tools python tests/local_models.py --nssa
+```
+
+This checks loading and a subset of synthetic calls. The Atlas trendline probe tests linear inputs over four window lengths and a short-history rejection. Its metric selector is unverified. Dashboard trends use native calendar arithmetic. Daytime stress requires time-aligned signals beyond the daily summaries. Sleep staging still requires separate classifier weights for inference. Activity 3.1.15 takes optional settings matrices where 3.1.12 accepted scalar options. The host-only `tools/local_cva.py` adapter selects CVA 1.3.0 for 50 Hz PPG (1,500 samples per segment with timestamps) or 2.1.5 for 128-feature embeddings. Passing raw samples to 2.1.5 causes error 112. Its synthetic test checks the interface using random features. Generating compatible embeddings from ring signals remains unresolved. Known blocked probes are reported separately from unexpected failures. These checks do not establish accuracy or on-device compatibility.
+
 ### Build the helper
 
 ```sh
@@ -117,11 +140,15 @@ Two Qt 5.6 / Silica behaviours this harness exists to catch:
 
 Also note: Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geometry audits must map all four corners and take min/max — `mapToItem(root, 0, 0)` on a rotated item returns the visual right edge, not the left.
 
+## Reconnecting after a ring reset
+
+A reset can leave an old Bluetooth pairing on the phone. For `le-connection-abort-by-local`, first check that the ring is charged, close to the phone and disconnected from other devices. If you already reset the ring, remove its old entry in Sailfish Bluetooth settings, then scan again in My ring. A missing signal on a cached BlueZ device no longer counts as a nearby ring. A factory reset erases unsynced data.
+
 ## Privacy & data
 
 - Oura has no cloud sync. Optional Routes sharing writes plaintext summaries to Documents, where other apps with access can read them. Your ring key stays private.
 - `oura.db` stores raw decoded events plus local metrics; `oura.key` is owner-only.
-- **Forget ring** in Settings removes the key and ring address; the database is kept until you delete it.
+- **Forget ring** in Settings removes the app key and ring address while keeping the local database. Opt in to remove the system Bluetooth pairing too. This affects other apps. If Sailfish rejects the removal, the app keeps its key.
 - Demo data is synthetic and embedded in the app.
 
 ## Licenses

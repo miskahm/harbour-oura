@@ -3,6 +3,7 @@
 #define OURACONTROLLER_H
 
 #include <QObject>
+#include <QVariantMap>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
@@ -30,6 +31,10 @@ class OuraController : public QObject
     Q_PROPERTY(QString scanResultsJson READ scanResultsJson NOTIFY scanResultsJsonChanged)
     Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
     Q_PROPERTY(bool rotateCover READ rotateCover NOTIFY rotateCoverChanged)
+    Q_PROPERTY(bool restMode READ restMode NOTIFY activityPreferencesChanged)
+    Q_PROPERTY(bool hideCalories READ hideCalories NOTIFY activityPreferencesChanged)
+    Q_PROPERTY(int maxHeartRate READ maxHeartRate NOTIFY activityPreferencesChanged)
+    Q_PROPERTY(QVariantMap tags READ tags NOTIFY tagsChanged)
     Q_PROPERTY(int stepGoal READ stepGoal NOTIFY stepGoalChanged)
     Q_PROPERTY(bool hasKey READ hasKey NOTIFY hasKeyChanged)
     Q_PROPERTY(QString ringAddress READ ringAddress NOTIFY ringAddressChanged)
@@ -53,6 +58,10 @@ public:
     QString scanResultsJson() const { return m_scanResultsJson; }
     bool demoMode() const { return m_demoMode; }
     bool rotateCover() const { return m_rotateCover; }
+    bool restMode() const { return m_restMode; }
+    bool hideCalories() const { return m_hideCalories; }
+    int maxHeartRate() const { return m_maxHeartRate; }
+    QVariantMap tags() const { return m_demoMode ? m_demoTags : m_tags; }
     int stepGoal() const { return m_stepGoal; }
     bool hasKey() const { return m_hasKey; }
     QString ringAddress() const { return m_ringAddress; }
@@ -85,16 +94,22 @@ public slots:
     void refreshInfo();
     void syncNow();
     bool saveAuthKey(const QString &hex);
-    void forgetRing();
+    void forgetRing(bool removeBond = false);
+    bool finishSetup();
     void startLiveHr(int seconds);
     void stopLiveHr();
     void clearError();
     void setDemoMode(bool enabled);
     void setRotateCover(bool enabled);
+    void setRestMode(bool enabled);
+    void setHideCalories(bool enabled);
+    void setMaxHeartRate(int bpm);
+    bool changeTag(const QString &date, const QString &text, bool add);
     void setStepGoal(int steps);
     void setHourlyDays(int days);
 
 signals:
+    void setupRequested();
     void busyChanged();
     void busyTextChanged();
     void errorTextChanged();
@@ -106,6 +121,8 @@ signals:
     void demoModeChanged();
     void rotateCoverChanged();
     void stepGoalChanged();
+    void activityPreferencesChanged();
+    void tagsChanged();
     void hasKeyChanged();
     void ringAddressChanged();
     void ringNameChanged();
@@ -123,7 +140,8 @@ private:
     };
 
     void loadSettings();
-    void saveSettings();
+    bool saveSettings();
+    void loadTags();
     void updateHasKey();
     bool keyFileUsable() const;
 
@@ -169,8 +187,14 @@ private:
     QString m_scanResultsJson;
 
     // Persisted settings (mirrored in settings.json)
+    bool m_setupDone = false;
     bool m_demoMode = false;
     bool m_rotateCover = true;
+    bool m_restMode = false;
+    bool m_hideCalories = false;
+    int m_maxHeartRate = 0;
+    QVariantMap m_tags, m_demoTags;
+    bool m_tagsReadable = true;
     int m_stepGoal = 10000;
     bool m_hasKey = false;
     QString m_ringAddress;

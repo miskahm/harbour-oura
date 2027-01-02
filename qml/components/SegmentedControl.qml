@@ -34,6 +34,9 @@ Item {
 
                 Label {
                     anchors.centerIn: parent
+                    width: parent.width - Theme.paddingSmall
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                     text: modelData
                     color: index === root.currentIndex
                            ? Theme.primaryColor

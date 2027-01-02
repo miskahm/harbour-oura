@@ -7,6 +7,10 @@ ApplicationWindow {
     id: window
 
     initialPage: Component { OverviewPage {} }
+    Connections {
+        target: oura
+        onSetupRequested: pageStack.push(Qt.resolvedUrl("pages/SetupPage.qml"), {}, PageStackAction.Immediate)
+    }
     cover: Component { CoverPage {} }
     allowedOrientations: Orientation.Portrait
 }

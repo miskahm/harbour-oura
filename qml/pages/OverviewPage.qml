@@ -5,7 +5,7 @@ import "../components/Format.js" as Format
 import "../components/Chart.js" as Chart
 
 // Main dashboard: latest night, vitals, activity, symptoms.
-// Plain Flickable + Column (scroll-decorator-free per Silica traps).
+// Horizontal paging with independent vertical scrolling on each tab.
 Page {
     id: page
     backgroundColor: Chart.colors.bg
@@ -13,9 +13,18 @@ Page {
 
     // --- data ---------------------------------------------------------------
 
+    readonly property int tab: pager.currentIndex
+    property var battery: Format.parseJson(oura.ringInfoJson).battery_percent
+    onHasDataChanged: if (!hasData) pager.currentIndex = 0
+
     property var summary: Format.parseJson(oura.summaryJson)
     property var nights: Format.arr(summary.nights)
     property var latestNight: (nights.length > 0) ? nights[0] : null
+    property int vitalIndex: 0
+    onNightsChanged: vitalIndex = 0
+    property var vitalNight: nights.length > vitalIndex ? nights[vitalIndex] : null
+    property var vitalHistory: nights.slice(vitalIndex)
+    property var asleepMinutes: latestNight && latestNight.metrics ? latestNight.metrics.asleep_min : null
     property var vitals: Format.obj(summary.vitals)
     property var hrVitals: Format.obj(vitals.hrv)
     property var rhrVitals: Format.obj(vitals.rhr)
@@ -40,14 +49,15 @@ Page {
         if (!n) {
             return "";
         }
-        return n.ymd || n.wake_ymd || n.date || "";
+        return n.wake_ymd || n.ymd || n.date || "";
     }
     property string dayText: {
         var n = page.latestNight;
         if (!n) {
             return "";
         }
-        return n.date || n.wake_ymd || n.ymd || "";
+        return Format.isNum(page.asleepMinutes) && Format.isNum(n.in_bed_h)
+                ? qsTr("%1 in bed").arg(Format.fmtDurationHours(n.in_bed_h)) : qsTr("Sleep");
     }
 
     property var latestStages: Chart.pickStages(page.latestNight, "compact")
@@ -122,82 +132,197 @@ Page {
             top: parent.top
             left: parent.left
             right: parent.right
-            leftMargin: Theme.horizontalPageMargin
+            leftMargin: Theme.horizontalPageMargin + menuButton.width + Theme.paddingSmall
             rightMargin: Theme.horizontalPageMargin
         }
         title: qsTr("Oura")
-        detail: oura.demoMode ? qsTr("Demo data") : ""
+        detail: oura.demoMode ? qsTr("Demo data")
+                : Format.isNum(page.battery) && oura.ringAddress.length > 0
+                  ? qsTr("Ring %1%").arg(Format.fmtInt(page.battery)) : ""
     }
 
-    Flickable {
-        id: flickable
+    IconButton {
+        id: menuButton
+        objectName: "dashboardMenu"
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.horizontalPageMargin
+        anchors.verticalCenter: header.bottom
+        anchors.verticalCenterOffset: -(header.height - header.topPadding) / 2
+        width: Theme.itemSizeExtraSmall
+        height: header.height - header.topPadding
+        icon.source: "image://theme/icon-m-menu"
+        onClicked: pageStack.push(Qt.resolvedUrl("MenuPage.qml"))
+    }
 
+    SegmentedControl {
+        id: tabs
+        objectName: "dashboardTabs"
+        anchors.top: header.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - 2 * Theme.horizontalPageMargin
+        visible: page.hasData
+        height: visible ? Theme.itemSizeExtraSmall : 0
+        model: [qsTr("Today"), qsTr("Vitals"), qsTr("My Health")]
+        currentIndex: page.tab
+        onSelected: {
+            if (index === page.tab && pager.currentItem)
+                pager.currentItem.scrollToTop();
+            else
+                pager.currentIndex = index;
+        }
+    }
+
+    ListView {
+        id: pager
+        objectName: "dashboardPager"
         anchors {
-            top: header.bottom
+            top: tabs.bottom
             left: parent.left
             right: parent.right
             bottom: parent.bottom
         }
         clip: true
-        contentHeight: content.y + content.height + Theme.paddingLarge * 2
-        contentWidth: width
+        orientation: ListView.Horizontal
+        boundsBehavior: Flickable.StopAtBounds
+        snapMode: ListView.SnapOneItem
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: width
+        highlightMoveDuration: 220
+        highlightMoveVelocity: -1
+        model: page.hasData ? 3 : 1
+        interactive: count > 1
+        cacheBuffer: width * 2
 
-        Column {
-            id: content
-            x: Theme.horizontalPageMargin
-            y: Theme.paddingSmall
-            width: page.width - 2 * Theme.horizontalPageMargin
-            spacing: Theme.paddingLarge
-
-            // Status rows ----------------------------------------------------
-
-            Label {
-                width: parent.width
-                visible: oura.busy
-                text: (oura.busyText.length > 0) ? oura.busyText : qsTr("Working\u2026")
-                color: Theme.primaryColor
-                font.pixelSize: Theme.fontSizeSmall
-                wrapMode: Text.Wrap
+        delegate: Flickable {
+            width: pager.width
+            height: pager.height
+            flickableDirection: Flickable.VerticalFlick
+            contentHeight: content.y + content.height + Theme.paddingLarge * 2
+            contentWidth: width
+            function scrollToTop() {
+                cancelFlick();
+                contentY = 0;
             }
-
-            Label {
-                width: parent.width
-                visible: oura.errorText.length > 0
-                text: oura.errorText
-                color: Chart.colors.bad
-                font.pixelSize: Theme.fontSizeSmall
-                wrapMode: Text.Wrap
-            }
-
-            Label {
-                width: parent.width
-                visible: !oura.busy && oura.errorText.length === 0 && oura.infoText.length > 0
-                text: oura.infoText
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
-                wrapMode: Text.Wrap
-            }
-
-            // Empty state ------------------------------------------------------
 
             Column {
-                width: parent.width
-                visible: !page.hasData && !oura.busy
-                spacing: Theme.paddingMedium
+                id: content
+                x: Theme.horizontalPageMargin
+                y: Theme.paddingSmall
+                width: page.width - 2 * Theme.horizontalPageMargin
+                spacing: Theme.paddingLarge
+
+                // Status rows ----------------------------------------------------
 
                 Label {
                     width: parent.width
-                    text: qsTr("No data yet")
+                    visible: oura.busy
+                    text: (oura.busyText.length > 0) ? oura.busyText : qsTr("Working\u2026")
                     color: Theme.primaryColor
-                    font.pixelSize: Theme.fontSizeExtraLarge
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.Wrap
                 }
 
                 Label {
                     width: parent.width
-                    text: qsTr("Pair your ring and sync to see sleep, HRV and activity here. \u201cEnable demo mode\u201d in Settings shows sample data instead.")
-                    color: Theme.secondaryColor
+                    visible: oura.errorText.length > 0
+                    text: oura.errorText
+                    color: Chart.colors.bad
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.Wrap
+                }
+
+                Label {
+                    width: parent.width
+                    visible: !oura.busy && oura.errorText.length === 0 && oura.infoText.length > 0
+                    text: oura.infoText
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    wrapMode: Text.Wrap
+                }
+
+                // Empty state ------------------------------------------------------
+
+                Column {
+                    width: parent.width
+                    visible: !page.hasData && !oura.busy
+                    spacing: Theme.paddingMedium
+
+                    Label {
+                        width: parent.width
+                        text: qsTr("No data yet")
+                        color: Theme.primaryColor
+                        font.pixelSize: Theme.fontSizeExtraLarge
+                    }
+
+                    Label {
+                        width: parent.width
+                        text: qsTr("Pair your ring and sync to see sleep, HRV and activity here. \u201cEnable demo mode\u201d in Settings shows sample data instead.")
+                        color: Theme.secondaryColor
+                        font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.Wrap
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: Theme.paddingLarge
+
+                        Button {
+                            width: (parent.width - parent.spacing) / 2
+                            text: qsTr("Pair your ring")
+                            onClicked: pageStack.push(Qt.resolvedUrl("RingPage.qml"))
+                        }
+
+                        Button {
+                            width: (parent.width - parent.spacing) / 2
+                            text: qsTr("Open Settings")
+                            onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
+                        }
+                    }
+                }
+
+                Loader {
+                    width: parent.width
+                    sourceComponent: index === 0 ? todayContent
+                                     : index === 1 ? vitalsContent : trendsContent
+                }
+
+                Loader {
+                    width: parent.width
+                    active: (index === 0 || (index === 1 && page.vitalIndex === 0)) && page.hasData && page.symptoms !== null
+                    visible: active
+                    sourceComponent: radarContent
+                }
+
+                // Device line ---------------------------------------------------------
+
+                Label {
+                    width: parent.width
+                    visible: page.hasData && page.device.serial !== undefined
+                    text: {
+                        var parts = [];
+                        if (page.device.serial) {
+                            parts.push(page.device.serial);
+                        }
+                        if (page.device.firmware) {
+                            parts.push("fw " + page.device.firmware);
+                        }
+                        if (page.device.nights !== undefined) {
+                            parts.push(page.device.nights + " nights");
+                        }
+                        return parts.join("  \u00b7  ");
+                    }
+                    color: Theme.rgba(Theme.primaryColor, 0.52)
+                    font.pixelSize: Theme.fontSizeTiny
+                    elide: Text.ElideRight
+                }
+
+                // Navigation ------------------------------------------------------------
+
+                Separator {
+                    width: parent.width
+                    visible: page.hasData
+                    color: Theme.rgba(Theme.primaryColor, 0.18)
                 }
 
                 Row {
@@ -205,17 +330,65 @@ Page {
                     spacing: Theme.paddingLarge
 
                     Button {
-                        width: (parent.width - parent.spacing) / 2
-                        text: qsTr("Pair your ring")
+                        text: qsTr("Sync now")
+                        enabled: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+                        onClicked: oura.syncNow()
+                    }
+
+                    Button {
+                        text: qsTr("History")
+                        enabled: !oura.busy
+                        onClicked: pageStack.push(Qt.resolvedUrl("HistoryPage.qml"))
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingLarge
+
+                    Button {
+                        text: qsTr("Ring")
                         onClicked: pageStack.push(Qt.resolvedUrl("RingPage.qml"))
                     }
 
                     Button {
-                        width: (parent.width - parent.spacing) / 2
-                        text: qsTr("Open Settings")
+                        text: qsTr("Settings")
                         onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
                     }
                 }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("Routes")
+                    onClicked: pageStack.push(Qt.resolvedUrl("SyncPage.qml"), { ring: true })
+                }
+
+                // Bottom padding
+                Item {
+                    width: parent.width
+                    height: Theme.paddingSmall
+                }
+            }
+        }
+    }
+
+    Component {
+        id: trendsContent
+        HealthTrends {
+            summary: page.summary
+            goal: oura.stepGoal
+        }
+    }
+
+    Component {
+        id: todayContent
+        Column {
+            spacing: Theme.paddingLarge
+            Button {
+                visible: oura.restMode
+                width: parent.width
+                text: qsTr("Rest Mode · Resume goals")
+                onClicked: oura.setRestMode(false)
             }
 
             // Digest ------------------------------------------------------------
@@ -228,6 +401,23 @@ Page {
                 font.pixelSize: Theme.fontSizeMedium
                 wrapMode: Text.Wrap
                 lineHeight: 1.15
+            }
+
+            BackgroundItem {
+                width: parent.width
+                height: Math.max(Theme.itemSizeSmall, tagSummary.implicitHeight + Theme.paddingSmall)
+                property string day: oura.demoMode ? (page.activityKey || page.dateText) : Qt.formatDate(new Date(), "yyyy-MM-dd")
+                Label {
+                    id: tagSummary
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: qsTr("+ Add tag") + "    " + (oura.tags[parent.day] || []).join(" · ")
+                    color: Theme.highlightColor
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                onClicked: pageStack.push(Qt.resolvedUrl("TagsPage.qml"), { dateKey: day })
             }
 
             // Date row above the daily card, matching open_health's layout.
@@ -289,7 +479,7 @@ Page {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width * 0.45
-                        text: qsTr("Sleep")
+                        text: Format.isNum(page.asleepMinutes) ? qsTr("Time asleep") : qsTr("In bed")
                         color: Theme.rgba(Theme.primaryColor, 0.62)
                         font.pixelSize: Theme.fontSizeExtraSmall
                         font.letterSpacing: 1.4
@@ -303,7 +493,8 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width * 0.5
                         horizontalAlignment: Text.AlignRight
-                        text: (page.latestNight && Format.isNum(page.latestNight.in_bed_h))
+                        text: Format.isNum(page.asleepMinutes) ? Format.fmtDurationMinutes(page.asleepMinutes)
+                              : (page.latestNight && Format.isNum(page.latestNight.in_bed_h))
                               ? Format.fmtDurationHours(page.latestNight.in_bed_h) : "\u2014"
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeMedium
@@ -422,11 +613,84 @@ Page {
                 }
             }
 
+            Card {
+                visible: page.hasData && (page.hrLatest !== null || page.recentHours.length || oura.ringAddress.length)
+                property var scaleData: Format.hourScale(page.recentHours)
+                id: heartCard
+                SectionTitle { text: qsTr("Heart rate") }
+                Label {
+                    width: parent.width
+                    color: Chart.colors.ink
+                    font.pixelSize: Theme.fontSizeMedium
+                    text: oura.liveActive
+                          ? (oura.liveBpm > 0 ? qsTr("%1 bpm · Live").arg(oura.liveBpm) : qsTr("Measuring…"))
+                          : page.hrLatest ? qsTr("%1 bpm · %2").arg(Format.fmtInt(page.hrLatest.latest))
+                            .arg([page.hrLatest.date, page.hrLatest.hm].join(" ")) : qsTr("No recent reading")
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    visible: oura.liveActive && oura.liveBpm > 0 && oura.maxHeartRate > 0
+                    text: qsTr("%1% of max heart rate").arg(Math.round(100 * oura.liveBpm / Math.max(1, oura.maxHeartRate)))
+                    color: Chart.colors.ink2
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                HourlyHrChart {
+                    visible: page.recentHours.length > 0
+                    width: parent.width
+                    height: Theme.fontSizeLarge * 3.4
+                    hours: page.recentHours
+                    scaleMin: heartCard.scaleData.min
+                    scaleMax: heartCard.scaleData.max
+                }
+                TimeAxis {
+                    visible: page.recentHours.length > 0
+                    width: parent.width
+                    leftInset: 6
+                    rightInset: 6
+                    showTickMarks: false
+                    ticks: Format.hourTicks(page.recentHours, 5)
+                }
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !oura.demoMode && oura.ringAddress.length > 0
+                    enabled: oura.liveActive || !oura.busy
+                    text: oura.liveActive ? qsTr("Stop measuring") : qsTr("Measure for 30 s")
+                    onClicked: oura.liveActive ? oura.stopLiveHr() : oura.startLiveHr(30)
+                }
+            }
+        }
+    }
+
+    Component {
+        id: vitalsContent
+        Column {
+            spacing: Theme.paddingLarge
             // Vitals ------------------------------------------------------------
 
-            SectionTitle {
-                visible: page.hasData
-                text: qsTr("Vitals")
+            Row {
+                width: parent.width
+                visible: page.vitalNight !== null
+                NavButton {
+                    objectName: "olderNight"
+                    enabled: page.vitalIndex + 1 < page.nights.length
+                    onClicked: page.vitalIndex++
+                }
+                Label {
+                    width: parent.width - Theme.itemSizeExtraSmall * 2
+                    height: Theme.itemSizeExtraSmall
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: page.vitalNight ? (page.vitalNight.wake_ymd || page.vitalNight.ymd || page.vitalNight.date || "") : ""
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Chart.colors.ink
+                    elide: Text.ElideRight
+                }
+                NavButton {
+                    objectName: "newerNight"
+                    glyph: "›"
+                    enabled: page.vitalIndex > 0
+                    onClicked: page.vitalIndex--
+                }
             }
 
             Column {
@@ -441,37 +705,37 @@ Page {
                     VitalTile {
                         width: (parent.width - parent.spacing) / 2
                         label: qsTr("Nightly HRV")
-                        value: Format.fmtInt(page.hrVitals.latest)
+                        value: Format.fmtInt(page.vitalIndex && page.vitalNight ? page.vitalNight.hrv_ms : page.hrVitals.latest)
                         unit: qsTr("ms")
                         sublabel: {
-                            var d = page.hrVitals.delta_pct;
+                            var d = page.vitalIndex ? null : page.hrVitals.delta_pct;
                             if (Format.isNum(d)) {
                                 return Format.fmtSigned(d, 0, "%") + qsTr(" vs base");
                             }
-                            return qsTr("last night");
+                            return page.vitalIndex ? qsTr("selected night") : qsTr("last night");
                         }
-                        sublabelColor: Chart.tone(page.hrVitals.delta_pct, true, 5)
-                        series: page.hrvSpark
-                        baselineValue: page.hrVitals.baseline
-                        accent: Chart.tone(page.hrVitals.delta_pct, true, 5)
+                        sublabelColor: Chart.tone(page.vitalIndex ? null : page.hrVitals.delta_pct, true, 5)
+                        series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "hrv_ms") : page.hrvSpark
+                        baselineValue: page.vitalIndex ? null : page.hrVitals.baseline
+                        accent: Chart.tone(page.vitalIndex ? null : page.hrVitals.delta_pct, true, 5)
                     }
 
                     VitalTile {
                         width: (parent.width - parent.spacing) / 2
                         label: qsTr("Resting HR")
-                        value: Format.fmtInt(page.rhrVitals.latest)
+                        value: Format.fmtInt(page.vitalIndex && page.vitalNight ? page.vitalNight.rhr : page.rhrVitals.latest)
                         unit: qsTr("bpm")
                         sublabel: {
-                            var d = page.rhrVitals.delta_pct;
+                            var d = page.vitalIndex ? null : page.rhrVitals.delta_pct;
                             if (Format.isNum(d)) {
                                 return Format.fmtSigned(d, 0, "%") + qsTr(" vs base");
                             }
-                            return qsTr("last night");
+                            return page.vitalIndex ? qsTr("selected night") : qsTr("last night");
                         }
-                        sublabelColor: Chart.tone(page.rhrVitals.delta_pct, false, 5)
-                        series: page.rhrSpark
-                        baselineValue: page.rhrVitals.baseline
-                        accent: Chart.tone(page.rhrVitals.delta_pct, false, 5)
+                        sublabelColor: Chart.tone(page.vitalIndex ? null : page.rhrVitals.delta_pct, false, 5)
+                        series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "rhr") : page.rhrSpark
+                        baselineValue: page.vitalIndex ? null : page.rhrVitals.baseline
+                        accent: Chart.tone(page.vitalIndex ? null : page.rhrVitals.delta_pct, false, 5)
                     }
                 }
 
@@ -483,12 +747,12 @@ Page {
                         width: (parent.width - parent.spacing) / 2
                         label: qsTr("Skin temp")
                         value: {
-                            var n = page.latestNight;
+                            var n = page.vitalNight;
                             return (n && Format.isNum(n.skin_temp)) ? Format.fmt(n.skin_temp, 1) : "\u2014";
                         }
                         unit: qsTr("\u00b0C")
-                        sublabel: qsTr("last night")
-                        series: page.skinTempSpark
+                        sublabel: page.vitalIndex ? qsTr("selected night") : qsTr("last night")
+                        series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "skin_temp") : page.skinTempSpark
                         accent: Chart.colors.chart
                     }
 
@@ -496,17 +760,39 @@ Page {
                         width: (parent.width - parent.spacing) / 2
                         label: qsTr("Blood O\u2082")
                         value: {
-                            var n = page.latestNight;
+                            var n = page.vitalNight;
                             return (n && Format.isNum(n.spo2_mean)) ? Format.fmt(n.spo2_mean, 0) : "\u2014";
                         }
                         unit: qsTr("%")
-                        sublabel: qsTr("last night")
-                        series: page.spo2Spark
+                        sublabel: page.vitalIndex ? qsTr("selected night") : qsTr("last night")
+                        series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "spo2_mean") : page.spo2Spark
                         accent: Chart.colors.chart
                     }
                 }
 
                 Row {
+                    width: parent.width
+                    spacing: Theme.paddingMedium
+
+                    VitalTile {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Breathing rate")
+                        value: Format.fmt(page.vitalNight ? page.vitalNight.breath_rate : null, 1)
+                        unit: qsTr("/min")
+                        series: Format.nightSeries(page.vitalHistory, "breath_rate")
+                    }
+
+                    VitalTile {
+                        width: (parent.width - parent.spacing) / 2
+                        label: qsTr("Sleep efficiency")
+                        value: Format.fmtInt(page.vitalNight ? page.vitalNight.efficiency : null)
+                        unit: "%"
+                        series: Format.nightSeries(page.vitalHistory, "efficiency")
+                    }
+                }
+
+                Row {
+                    visible: page.vitalIndex === 0
                     width: parent.width
                     spacing: Theme.paddingMedium
 
@@ -533,6 +819,7 @@ Page {
                 }
 
                 Row {
+                    visible: page.vitalIndex === 0
                     width: parent.width
                     spacing: Theme.paddingMedium
 
@@ -564,7 +851,13 @@ Page {
                     }
                 }
             }
+        }
+    }
 
+    Component {
+        id: radarContent
+        Column {
+            spacing: Theme.paddingLarge
             // Symptom radar ------------------------------------------------------
 
             Card {
@@ -678,79 +971,20 @@ Page {
                 }
             }
 
-            // Device line ---------------------------------------------------------
-
-            Label {
-                width: parent.width
-                visible: page.hasData && page.device.serial !== undefined
-                text: {
-                    var parts = [];
-                    if (page.device.serial) {
-                        parts.push(page.device.serial);
-                    }
-                    if (page.device.firmware) {
-                        parts.push("fw " + page.device.firmware);
-                    }
-                    if (page.device.nights !== undefined) {
-                        parts.push(page.device.nights + " nights");
-                    }
-                    return parts.join("  \u00b7  ");
+            Card {
+                visible: page.hasData && page.symptoms !== null
+                         && page.symptoms.available === false
+                SectionTitle { text: qsTr("Symptom radar") }
+                Label {
+                    width: parent.width
+                    text: page.symptomStatus === "MISSING_SLEEP_DATA"
+                          ? qsTr("Building your baseline · %1 of 7 prior nights. Wear your ring to sleep and sync after waking.")
+                            .arg(Format.fmtInt(page.symptoms.daysWithData))
+                          : qsTr("More matching overnight measurements are needed to compare with your baseline.")
+                    color: Chart.colors.ink2
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.Wrap
                 }
-                color: Theme.rgba(Theme.primaryColor, 0.52)
-                font.pixelSize: Theme.fontSizeTiny
-                elide: Text.ElideRight
-            }
-
-            // Navigation ------------------------------------------------------------
-
-            Separator {
-                width: parent.width
-                visible: page.hasData
-                color: Theme.rgba(Theme.primaryColor, 0.18)
-            }
-
-            Row {
-                width: parent.width
-                spacing: Theme.paddingLarge
-
-                Button {
-                    text: qsTr("Sync now")
-                    enabled: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
-                    onClicked: oura.syncNow()
-                }
-
-                Button {
-                    text: qsTr("History")
-                    enabled: !oura.busy
-                    onClicked: pageStack.push(Qt.resolvedUrl("HistoryPage.qml"))
-                }
-            }
-
-            Row {
-                width: parent.width
-                spacing: Theme.paddingLarge
-
-                Button {
-                    text: qsTr("Ring")
-                    onClicked: pageStack.push(Qt.resolvedUrl("RingPage.qml"))
-                }
-
-                Button {
-                    text: qsTr("Settings")
-                    onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
-                }
-            }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Routes")
-                onClicked: pageStack.push(Qt.resolvedUrl("SyncPage.qml"), { ring: true })
-            }
-
-            // Bottom padding
-            Item {
-                width: parent.width
-                height: Theme.paddingSmall
             }
         }
     }

@@ -6,10 +6,11 @@ import "Format.js" as Format
 Item {
     id: ring
     property var steps: null
+    property bool paused: false
     property int goal: 10000
     readonly property bool recorded: Format.isNum(steps) && steps >= 0
-    readonly property real progress: recorded && goal > 0 ? Math.min(1, steps / goal) : 0
-    readonly property real remaining: recorded ? Math.max(0, goal - steps) : 0
+    readonly property real progress: !paused && recorded && goal > 0 ? Math.min(1, steps / goal) : 0
+    readonly property real remaining: recorded && !paused ? Math.max(0, goal - steps) : 0
 
     height: width
     onProgressChanged: arc.requestPaint()
@@ -69,7 +70,7 @@ Item {
         }
         Label {
             width: parent.width
-            text: qsTr("Goal %1").arg(Format.fmtCount(ring.goal))
+            text: ring.paused ? qsTr("Rest Mode") : qsTr("Goal %1").arg(Format.fmtCount(ring.goal))
             font.pixelSize: ring.width * 0.09
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: ring.width * 0.06
@@ -79,6 +80,7 @@ Item {
         Label {
             width: parent.width * 0.85
             anchors.horizontalCenter: parent.horizontalCenter
+            visible: !ring.paused
             text: ring.recorded ? qsTr("%1 to go").arg(Format.fmtCount(ring.remaining)) : qsTr("No data")
             font.pixelSize: ring.width * 0.09
             fontSizeMode: Text.HorizontalFit

@@ -15,6 +15,8 @@ Item {
     property string busyText: ""
     property int stepGoal: 10000
     property bool rotateCover: true
+    property bool hideCalories: false
+    property bool restMode: false
     property bool demoMode: false
     property string ringAddress: ""
     property bool hasKey: false
@@ -22,7 +24,7 @@ Item {
 
     CoverPage { id: card; anchors.fill: parent }
 
-    StepGoalRing { id: ring; width: 300; goal: oura.stepGoal }
+    StepGoalRing { id: ring; width: 300; paused: oura.restMode; goal: oura.stepGoal }
 
     function check(ok, description) {
         if (!ok) {
@@ -37,6 +39,9 @@ Item {
         check(ring.recorded && ring.remaining === 10000, "zero steps")
         ring.steps = 7500
         check(ring.progress === 0.75 && ring.remaining === 2500, "partial progress")
+        restMode = true
+        check(ring.progress === 0 && ring.remaining === 0 && ring.recorded, "paused feedback")
+        restMode = false
         stepGoal = 7500
         check(ring.progress === 1 && ring.remaining === 0, "goal reached")
         ring.steps = 12900
@@ -54,7 +59,11 @@ Item {
         check(!card.summaryEmpty && card.heartValue() === "58" && card.heartMeta() !== "live", "latest only")
         liveActive = false
         hourlyHrJson = "{}"
-        summaryJson = '{"activity_daily":{"2026-01-01":{"steps":20}}}'
+        summaryJson = '{"activity_daily":{"2026-01-01":{"steps":20,"active_kcal":10,"total_kcal":90}}}'
+        check(card.activityFooter().indexOf("kcal") >= 0, "calories shown")
+        hideCalories = true
+        check(card.activityFooter().indexOf("kcal") < 0, "calories hidden")
+        hideCalories = false
         check(card.slide === 2 && card.slideCount === 1, "activity only")
         summaryJson = '{"nights":[{"skin_temp":33}],"vitals":{"hr":{"latest":62}}}'
         check(card.slide === 0 && card.slideCount === 3, "missing activity")

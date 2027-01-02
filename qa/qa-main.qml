@@ -6,7 +6,15 @@ import "cover"
 ApplicationWindow {
     id: window
 
-    initialPage: Component { QaPage {} }
+    initialPage: Component { QaPage { setupSeen: window.setupRequested } }
+    property bool setupRequested: false
+    Connections {
+        target: oura
+        onSetupRequested: {
+            window.setupRequested = true
+            pageStack.push(Qt.resolvedUrl("pages/SetupPage.qml"), {}, PageStackAction.Immediate)
+        }
+    }
     cover: Component { CoverPage {} }
     allowedOrientations: Orientation.Portrait
 }

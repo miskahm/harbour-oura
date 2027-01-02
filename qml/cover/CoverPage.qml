@@ -179,14 +179,14 @@ CoverBackground {
             return ""
         }
         var parts = []
-        if (Format.isNum(a.active_kcal)) {
+        if (!oura.hideCalories && Format.isNum(a.active_kcal)) {
             parts.push(qsTr("%1 active kcal").arg(Format.fmtInt(a.active_kcal)))
         }
         var km = Format.kmOf(a.distance_m)
         if (Format.isNum(km)) {
             parts.push(Format.fmt(km, 1) + " km")
         }
-        if (Format.isNum(a.total_kcal)) {
+        if (!oura.hideCalories && Format.isNum(a.total_kcal)) {
             parts.push(Format.fmtInt(a.total_kcal) + " total kcal")
         }
         if (Format.isObj(root.sleepDebt) && Format.isNum(root.sleepDebt.debt_min)) {
@@ -527,6 +527,7 @@ CoverBackground {
                     anchors.horizontalCenter: parent.horizontalCenter
                     steps: root.activity ? root.activity.steps : null
                     goal: oura.stepGoal
+                    paused: oura.restMode
                 }
 
                 MovementRidge {
