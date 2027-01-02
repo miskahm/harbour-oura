@@ -61,6 +61,7 @@ impl Recordings {
             .filter(|r| cutoff.is_none_or(|cut| r.last >= cut))
             .map(|r| {
                 json!({
+                    "start_unix":r.first,
                     "day":super::ymd_label(r.first as f64,tz),
                     "start":super::hm(r.first as f64,tz),
                     "samples":r.samples,"avg":(r.sum as f64/r.samples as f64).round(),

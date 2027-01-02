@@ -125,7 +125,10 @@ assert n["readiness"]["preliminary"] and 0 <= n["readiness"]["score"] <= 100
 assert "hrv" not in n["readiness"]["parts"]
 latest = summary["activity_suggestions"][0]
 assert (latest["day"], latest["start"], latest["duration_min"]) == ("2026-12-24", "17:30", 30)
-assert all(s["duration_min"] >= 10 for s in summary["activity_suggestions"])
+assert all(s["duration_min"] >= s["active_min"] >= 10 for s in summary["activity_suggestions"])
+assert latest["active_kcal"] > 0
+assert summary["activity_daily"][latest["day"]]["step_windows"][latest["id"]] == 4500
+assert summary["workout_energy"][str(w["start_unix"])]["covered_s"] == 600
 assert "profile" not in summary
 assert n["spo2_source"] == "firmware" and n["skin_temp_source"] == "window"
 assert any(n["hr_low_before_wake_min"] is not None for n in summary["nights"])

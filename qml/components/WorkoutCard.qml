@@ -7,6 +7,8 @@ Card {
     id: card
     objectName: "workoutCard"
     property var recordings: []
+    property var energy: ({})
+    readonly property var estimate: energy[recording.start_unix] || ({})
     property int position: 0
     property bool expanded: false
     onRecordingsChanged: position = 0
@@ -34,6 +36,17 @@ Card {
         width: parent.width
         text: qsTr("%1 readings · %2 covered").arg(card.recording.samples || 0)
               .arg(Workout.duration(card.recording.covered_s))
+        color: Chart.colors.ink2
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.Wrap
+    }
+    Label {
+        width: parent.width
+        visible: !oura.hideCalories && card.estimate.elapsed_s === card.recording.elapsed_s && !!card.estimate.elapsed_s
+        text: !visible ? "" : (typeof card.estimate.active_kcal === "number"
+              ? qsTr("≈%1 active kcal").arg(card.estimate.active_kcal)
+              : qsTr("Too little movement data for energy"))
+              + qsTr(" · %1% movement coverage").arg(Math.round(100 * card.estimate.covered_s / card.estimate.elapsed_s))
         color: Chart.colors.ink2
         font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.Wrap

@@ -4,60 +4,114 @@
     "2026-12-15": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797330600": 4200,
+        "1797348600": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-16": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797417000": 4200,
+        "1797435000": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-17": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797503400": 4200,
+        "1797521400": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-18": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797589800": 4200,
+        "1797607800": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-19": {
       "active_kcal": 111.0,
       "distance_m": 0,
+      "estimated_steps": 0.0,
+      "movement_minutes": 1440,
+      "step_windows": null,
       "steps": 0.0,
       "total_kcal": 1856.0
     },
     "2026-12-20": {
       "active_kcal": 111.0,
       "distance_m": 0,
+      "estimated_steps": 0.0,
+      "movement_minutes": 1440,
+      "step_windows": null,
       "steps": 0.0,
       "total_kcal": 1856.0
     },
     "2026-12-21": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797849000": 4200,
+        "1797867000": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-22": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1797935400": 4200,
+        "1797953400": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-23": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1798021800": 4200,
+        "1798039800": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     },
     "2026-12-24": {
       "active_kcal": 450.0,
       "distance_m": 9829,
+      "estimated_steps": 12900.0,
+      "movement_minutes": 1440,
+      "step_windows": {
+        "1798108200": 4200,
+        "1798126200": 4500
+      },
       "steps": 12900.0,
       "total_kcal": 2195.0
     }
@@ -1046,6 +1100,8 @@
   },
   "activity_suggestions": [
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-24",
       "duration_min": 30,
       "id": "1798126200",
@@ -1053,6 +1109,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-24",
       "duration_min": 40,
       "id": "1798108200",
@@ -1060,6 +1118,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-23",
       "duration_min": 30,
       "id": "1798039800",
@@ -1067,6 +1127,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-23",
       "duration_min": 40,
       "id": "1798021800",
@@ -1074,6 +1136,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-22",
       "duration_min": 30,
       "id": "1797953400",
@@ -1081,6 +1145,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-22",
       "duration_min": 40,
       "id": "1797935400",
@@ -1088,6 +1154,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-21",
       "duration_min": 30,
       "id": "1797867000",
@@ -1095,6 +1163,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-21",
       "duration_min": 40,
       "id": "1797849000",
@@ -1102,6 +1172,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-18",
       "duration_min": 30,
       "id": "1797607800",
@@ -1109,6 +1181,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-18",
       "duration_min": 40,
       "id": "1797589800",
@@ -1116,6 +1190,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-17",
       "duration_min": 30,
       "id": "1797521400",
@@ -1123,6 +1199,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-17",
       "duration_min": 40,
       "id": "1797503400",
@@ -1130,6 +1208,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-16",
       "duration_min": 30,
       "id": "1797435000",
@@ -1137,6 +1217,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-16",
       "duration_min": 40,
       "id": "1797417000",
@@ -1144,6 +1226,8 @@
       "vigorous": false
     },
     {
+      "active_kcal": 247.0,
+      "active_min": 30,
       "day": "2026-12-15",
       "duration_min": 30,
       "id": "1797348600",
@@ -1151,6 +1235,8 @@
       "vigorous": true
     },
     {
+      "active_kcal": 111.0,
+      "active_min": 40,
       "day": "2026-12-15",
       "duration_min": 40,
       "id": "1797330600",
@@ -1335,14 +1421,14 @@
       }
     ],
     "synced": "Sat 01-02",
-    "synced_hm": "22:46",
+    "synced_hm": "22:48",
     "total_events": 1934
   },
   "digest": "HRV -19%, resting HR +3 bpm. Recovery dipping, take it easy.",
   "fitness": {
     "vo2max": 45.4
   },
-  "generated_at": 1798922778.0,
+  "generated_at": 1798922881.0,
   "illness": null,
   "nights": [
     {
@@ -29843,6 +29929,13 @@
         56.0,
         58.0
       ]
+    }
+  },
+  "workout_energy": {
+    "1798095600": {
+      "active_kcal": 0.0,
+      "covered_s": 600,
+      "elapsed_s": 600
     }
   }
 }

@@ -610,6 +610,16 @@ Page {
                     goal: oura.stepGoal
                 }
 
+                Label {
+                    width: parent.width
+                    visible: !!page.activity && Format.isNum(page.activity.movement_minutes)
+                    text: !visible ? "" : qsTr("Steps and distance estimated from %1 of movement data.").arg(Format.fmtDurationMinutes(page.activity.movement_minutes))
+                          + (page.activity.excluded_steps ? qsTr(" Cycling or swimming excluded.") : "")
+                    color: Chart.colors.ink2
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
                 MovementRidge {
                     width: parent.width
                     height: Theme.fontSizeLarge * 1.65
@@ -643,6 +653,7 @@ Page {
             WorkoutCard {
                 width: parent.width
                 recordings: Format.arr(page.hourly.workouts)
+                energy: Format.obj(page.summary.workout_energy)
             }
 
             MovementReview {

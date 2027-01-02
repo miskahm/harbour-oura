@@ -2792,36 +2792,35 @@ pub fn build_summary(
                         stress.movement(unix, mv);
                         training.record(unix, mv);
                     }
-                    if unix >= recent_cut_unix {
+                    if point.source.is_dated() {
                         movement.record(unix, mv);
                     }
-                    let local = unix + tz * 3600.0;
-                    let day_idx = (local / 86400.0).floor() as i64;
-                    let (y, mo, dd) = civil(day_idx);
-                    let key = format!("{y:04}-{mo:02}-{dd:02}");
-                    let bucket = (((local - day_idx as f64 * 86400.0) / 86400.0) * 96.0)
-                        .floor()
-                        .clamp(0.0, 95.0) as usize;
-                    prof_sum.entry(key.clone()).or_insert([0.0; 96])[bucket] += (mv - 1.0).max(0.0);
-                    prof_cnt.entry(key.clone()).or_insert([0; 96])[bucket] += 1;
-                    let step_rate = if mv >= 7.0 {
-                        150.0
-                    } else if mv >= 2.5 {
-                        105.0
-                    } else {
-                        0.0
-                    };
-                    let e = daily.entry(key).or_insert((0.0, 0.0));
-                    e.0 += daily_active_kcal(mv, weight);
-                    e.1 += step_rate;
-                    *met_min.entry((local / 60.0).floor() as i64).or_insert(0.0) +=
-                        (mv - 1.0).max(0.0);
                 }
             }
         }
     }
+    let mut coverage = std::collections::BTreeMap::<String, u32>::new();
+    for (&minute, &mv) in &movement.0 {
+        let local_minute = minute + (tz * 60.).round() as i64;
+        let key = ymd_label((minute * 60) as f64, tz);
+        let bucket = (local_minute.rem_euclid(1440) / 15) as usize;
+        prof_sum.entry(key.clone()).or_insert([0.0; 96])[bucket] += (mv - 1.0).max(0.0);
+        prof_cnt.entry(key.clone()).or_insert([0; 96])[bucket] += 1;
+        if mv >= 0.5 {
+            *coverage.entry(key.clone()).or_default() += 1;
+        }
+        let e = daily.entry(key).or_default();
+        e.0 += daily_active_kcal(mv, weight);
+        e.1 += f64::from(movement::step_estimate(mv));
+        met_min.insert(local_minute, (mv - 1.0).max(0.0));
+    }
     let mut workout_minutes = std::collections::BTreeSet::new();
-    let workouts_ok = store.visit_workout_readings(|t, _| {
+    let mut recordings = workout::Recordings::default();
+    let workouts_ok = store.visit_workout_history(|t, bpm, start| {
+        if start { recordings.split(); }
+        if (hourly_hr::MIN_BPM..=hourly_hr::MAX_BPM).contains(&bpm) {
+            recordings.push(t, bpm.round() as u16);
+        }
         if t >= stress.cutoff().min(recent_cut_unix as i64) {
             workout_minutes.insert(t.div_euclid(60));
         }
@@ -2829,11 +2828,20 @@ pub fn build_summary(
     let single_ring = store.single_event_source().unwrap_or(false);
     let stress = stress.report(&nights_json, &workout_minutes, workouts_ok && single_ring);
     let training = training.report(single_ring);
-    let suggestions = if movement.has_candidates() && workouts_ok {
-        movement.suggestions(tz, &nights_json, &workout_minutes)
+    let single = workouts_ok && single_ring;
+    let (suggestions, step_windows) = if single {
+        movement.report(tz, &nights_json, &workout_minutes, recent_cut_unix, weight)
     } else {
-        Vec::new()
+        Default::default()
     };
+    let mut workout_energy = serde_json::Map::new();
+    if single {
+        for recording in recordings.finish(tz, None) {
+            if let (Some(start), Some(seconds)) = (recording["start_unix"].as_i64(), recording["elapsed_s"].as_i64()) {
+                workout_energy.insert(start.to_string(), movement.energy(start, seconds, weight));
+            }
+        }
+    }
     for sess in activity.iter_mut() {
         let (Some(start), Some(dur)) = (sess["start"].as_str(), sess["duration_min"].as_f64())
         else {
@@ -2871,6 +2879,9 @@ pub fn build_summary(
                     "active_kcal": act.round(),
                     "total_kcal": (bmr_kcal_day + act).round(),
                     "steps": steps_r,
+                    "estimated_steps": steps,
+                    "step_windows": step_windows.get(k),
+                    "movement_minutes": coverage.get(k).copied().unwrap_or(0),
                     "distance_m": distance_m,
                 }),
             )
@@ -3170,6 +3181,7 @@ pub fn build_summary(
         "fitness": { "vo2max": (vo2max * 10.0).round() / 10.0 },
         "activity": activity,
         "activity_suggestions": suggestions,
+        "workout_energy": workout_energy,
         "stress": stress,
         "training": training,
         "activity_profile": activity_profile,

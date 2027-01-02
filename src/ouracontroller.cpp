@@ -1,4 +1,5 @@
 #include "ouracontroller.h"
+#include "stepadjustment.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -271,7 +272,7 @@ bool OuraController::saveSettings()
 bool OuraController::reviewActivity(const QString &id, const QString &decision)
 {
     if (!QRegExp("[0-9]{10}").exactMatch(id)
-            || (!decision.isEmpty() && !QRegExp("confirmed(:(walk|run|cycle|strength|other))?|dismissed").exactMatch(decision))
+            || (!decision.isEmpty() && !QRegExp("confirmed(:(walk|run|cycle|strength|other|swim))?|dismissed").exactMatch(decision))
             || (!m_demoMode && !m_hasKey)) return false;
     auto &reviews = m_demoMode ? m_demoReviews : m_activityReviews;
     const auto previous = reviews;
@@ -284,6 +285,7 @@ bool OuraController::reviewActivity(const QString &id, const QString &decision)
         return false;
     }
     emit activityReviewsChanged();
+    setSummaryJson(m_summaryJson);
     return true;
 }
 
@@ -466,8 +468,16 @@ void OuraController::setInfoText(const QString &text)
 
 void OuraController::setSummaryJson(const QString &json)
 {
-    if (m_summaryJson != json) {
-        m_summaryJson = json;
+    QString updated = json;
+    if (!json.isEmpty()) {
+        auto summary = QJsonDocument::fromJson(json.toUtf8()).object();
+        if (summary.contains("activity_daily")) {
+            adjustReviewedSteps(summary, activityReviews());
+            updated = compactJson(summary);
+        }
+    }
+    if (m_summaryJson != updated) {
+        m_summaryJson = updated;
         emit summaryJsonChanged();
     }
 }

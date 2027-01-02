@@ -15,8 +15,8 @@ Card {
     onEntriesChanged: position = Math.min(position, Math.max(0, entries.length - 1))
     readonly property var current: entries[position] || ({})
     readonly property string decision: oura.activityReviews[current.id] || ""
-    readonly property var labels: ["confirmed", "confirmed:walk", "confirmed:run", "confirmed:cycle", "confirmed:strength", "confirmed:other"]
-    readonly property var names: [qsTr("Unspecified"), qsTr("Walking"), qsTr("Running"), qsTr("Cycling"), qsTr("Strength training"), qsTr("Other")]
+    readonly property var labels: ["confirmed", "confirmed:walk", "confirmed:run", "confirmed:cycle", "confirmed:strength", "confirmed:other", "confirmed:swim"]
+    readonly property var names: [qsTr("Unspecified"), qsTr("Walking"), qsTr("Running"), qsTr("Cycling"), qsTr("Strength training"), qsTr("Other"), qsTr("Swimming")]
     readonly property int savedLabel: Math.max(0, labels.indexOf(decision))
     onCurrentChanged: if (sport) sport.currentIndex = savedLabel
     onSavedLabelChanged: if (sport) sport.currentIndex = savedLabel
@@ -51,7 +51,16 @@ Card {
         }
         Label {
             width: parent.width
-            text: qsTr("Estimated from sustained motion after sync. Reviewing does not add calories or change Readiness.")
+            visible: Format.isNum(card.current.active_min)
+            text: !visible ? "" : qsTr("%1 min at moderate intensity or higher").arg(card.current.active_min)
+                  + (!oura.hideCalories && Format.isNum(card.current.active_kcal) ? qsTr(" · ≈%1 active kcal").arg(card.current.active_kcal) : "")
+            color: Chart.colors.ink2
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
+        Label {
+            width: parent.width
+            text: qsTr("Confirm cycling or swimming to exclude these estimated steps. Reviewing does not add calories or change Readiness.")
             color: Chart.colors.ink2
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap

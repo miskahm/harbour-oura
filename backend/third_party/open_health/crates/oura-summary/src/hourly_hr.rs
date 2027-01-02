@@ -45,8 +45,8 @@ use oura_store::storage::Store;
 /// Physiologically plausible range for a wrist/finger PPG beat estimate. The same
 /// gate the decoders and `build_summary` apply, kept here so a garbage IBI can never
 /// stretch a candle.
-const MIN_BPM: f64 = 30.0;
-const MAX_BPM: f64 = 240.0;
+pub(super) const MIN_BPM: f64 = 30.0;
+pub(super) const MAX_BPM: f64 = 240.0;
 
 const HOUR: i64 = 3600;
 

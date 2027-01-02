@@ -342,6 +342,8 @@ Page {
                             workout.recording.covered_s !== 580 || workout.zones[5] !== 100 ||
                             sport.currentIndex !== 2) log("WORKOUT_ERROR coverage, zone or sport")
                     else log("WORKOUT_OK")
+                    if (workout.estimate.covered_s !== 600 || motion.current.active_min !== 30)
+                        log("WORKOUT_ERROR movement coverage")
                     workout.expanded = false
                     oura.setMaxHeartRate(0)
                 }
@@ -355,6 +357,17 @@ Page {
                     log("STRESS_OK")
                 }
                 if (motion.decision !== "dismissed") log("INSIGHTS_ERROR dismissal")
+                if (sport) {
+                    var id = motion.current.id
+                    var dayKey = motion.current.day
+                    var initial = p.summary.activity_daily[dayKey].steps
+                    oura.reviewActivity(id, "confirmed:cycle")
+                    if (p.summary.activity_daily[dayKey].steps >= initial)
+                        log("WORKOUT_ERROR cycling adjustment")
+                    oura.reviewActivity(id, "confirmed:run")
+                    if (p.summary.activity_daily[dayKey].steps !== initial)
+                        log("WORKOUT_ERROR step restoration")
+                }
                 oura.reviewActivity(motion.current.id, "")
                 readiness.position = 0
                 readiness.expanded = false

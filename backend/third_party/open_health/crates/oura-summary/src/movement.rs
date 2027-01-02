@@ -1,20 +1,25 @@
-//! Candidate movement bouts from the existing one-minute activity stream.
-//! Phone workout samples suppress duplicates. Never add steps, calories or HR.
+//! One contribution per UTC minute. Session summaries label portions of the
+//! daily active energy, never add exercise a second time.
 use super::{hm, ymd_label};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Default)]
-pub(super) struct Movement(BTreeMap<i64, f64>);
-impl Movement {
-    pub fn has_candidates(&self) -> bool {
-        self.0.len() >= 10
+pub(super) fn step_estimate(met: f64) -> u32 {
+    if (7.0..=38.2).contains(&met) {
+        150
+    } else if (2.5..7.0).contains(&met) {
+        105
+    } else {
+        0
     }
+}
 
+#[derive(Default)]
+pub(super) struct Movement(pub(super) BTreeMap<i64, f64>);
+impl Movement {
     pub fn record(&mut self, unix: f64, met: f64) {
-        if (3.0..=38.2).contains(&met) {
+        if unix.is_finite() && (0.0..=38.2).contains(&met) {
             let minute = (unix / 60.).floor() as i64;
-            // Keep a single bin on replay. No summing sub-threshold readings.
             self.0
                 .entry(minute)
                 .and_modify(|x| *x = x.max(met))
@@ -22,34 +27,109 @@ impl Movement {
         }
     }
 
-    pub fn suggestions(&self, tz: f64, nights: &[Value], workouts: &BTreeSet<i64>) -> Vec<Value> {
-        let mut results = Vec::new();
-        let mut run: Vec<(i64, f64)> = Vec::new();
-        let finish = |run: &mut Vec<(i64, f64)>, results: &mut Vec<Value>| {
-            if run.len() >= 10 {
-                let start = run[0].0;
-                let end = start + run.len() as i64;
-                let asleep = nights.iter().any(|n| {
-                    matches!((n["start_unix"].as_i64(),n["end_unix"].as_i64()),
-                    (Some(a),Some(b)) if a<end*60 && b>start*60)
-                });
-                if !asleep && workouts.range(start..end).next().is_none() {
-                    let avg = run.iter().map(|p| p.1).sum::<f64>() / run.len() as f64;
-                    results.push(json!({"id":(start*60).to_string(),"day":ymd_label((start*60) as f64,tz),
-                        "start":hm((start*60) as f64,tz),"duration_min":run.len(),"vigorous":avg>=6.}));
+    // Only observed lighter motion can join short bouts. Preserve the UTC
+    // starts of existing ten-minute candidates so old reviews still apply.
+    fn bouts(&self) -> Vec<(i64, i64, i64)> {
+        let mut runs: Vec<(i64, i64)> = Vec::new();
+        for (&minute, &met) in &self.0 {
+            if met < 3. {
+                continue;
+            }
+            if let Some((_, end)) = runs.last_mut().filter(|(_, end)| *end == minute) {
+                *end += 1;
+            } else {
+                runs.push((minute, minute + 1));
+            }
+        }
+        let mut bouts = Vec::new();
+        let mut runs = runs.into_iter().peekable();
+        while let Some((start, end)) = runs.next() {
+            if end - start >= 10 {
+                bouts.push((start, end, end - start));
+            } else if let Some(&(next, last)) = runs.peek() {
+                if next == end + 1
+                    && (3..10).contains(&(last - next))
+                    && end - start >= 3
+                    && last - start >= 11
+                    && self.0.get(&end).is_some_and(|&m| m > 1.5)
+                {
+                    bouts.push((start, last, last - start - 1));
+                    runs.next();
                 }
             }
-            run.clear();
-        };
-        for (&m, &value) in &self.0 {
-            if run.last().is_some_and(|p| m != p.0 + 1) {
-                finish(&mut run, &mut results);
-            }
-            run.push((m, value));
         }
-        finish(&mut run, &mut results);
+        bouts
+    }
+
+    pub fn report(
+        &self,
+        tz: f64,
+        nights: &[Value],
+        workouts: &BTreeSet<i64>,
+        cutoff: f64,
+        weight: f64,
+    ) -> (Vec<Value>, BTreeMap<String, BTreeMap<String, u32>>) {
+        let mut results = Vec::new();
+        let mut windows = BTreeMap::<String, BTreeMap<String, u32>>::new();
+        for (start, end, active) in self.bouts() {
+            let id = (start * 60).to_string();
+            // Keep compact per-day step attribution even after the suggestion
+            // ages out. A ride crossing midnight debits each day separately.
+            let mut kcal = 0.;
+            let mut sum = 0.;
+            for (&minute, &met) in self.0.range(start..end) {
+                let day = ymd_label((minute * 60) as f64, tz);
+                *windows
+                    .entry(day)
+                    .or_default()
+                    .entry(id.clone())
+                    .or_default() += step_estimate(met);
+                kcal += (met - 1.) * weight / 60.;
+                sum += met;
+            }
+            if ((start * 60) as f64) < cutoff || workouts.range(start..end).next().is_some() {
+                continue;
+            }
+            let asleep = nights.iter().any(|n| {
+                matches!((n["start_unix"].as_i64(),n["end_unix"].as_i64()),
+                (Some(a),Some(b)) if a<end*60 && b>start*60)
+            });
+            if !asleep {
+                results.push(json!({"id":id,"day":ymd_label((start*60) as f64,tz),
+                    "start":hm((start*60) as f64,tz),"duration_min":end-start,
+                    "active_min":active,"active_kcal":kcal.round(),"vigorous":sum/(end-start) as f64>=6.}));
+            }
+        }
         results.reverse();
-        results
+        (results, windows)
+    }
+
+    // Integrate overlapping seconds only. Never extrapolate missing MET data.
+    pub fn energy(&self, start: i64, elapsed: i64, weight: f64) -> Value {
+        if !(60..=86400).contains(&elapsed) {
+            return Value::Null;
+        }
+        let Some(end) = start.checked_add(elapsed) else {
+            return Value::Null;
+        };
+        let mut seconds = 0;
+        let mut kcal = 0.;
+        for (&minute, &met) in self
+            .0
+            .range(start.div_euclid(60)..=(end - 1).div_euclid(60))
+        {
+            if met < 0.5 {
+                continue;
+            }
+            let a = minute * 60;
+            let overlap = (a + 60).min(end) - a.max(start);
+            seconds += overlap;
+            if met > 1.5 {
+                kcal += (met - 1.) * weight * overlap as f64 / 3600.;
+            }
+        }
+        json!({"covered_s":seconds,"elapsed_s":elapsed,
+            "active_kcal":(seconds*5>=elapsed*4).then(||kcal.round())})
     }
 }
 #[cfg(test)]
@@ -65,21 +145,61 @@ mod tests {
         let mut workouts = BTreeSet::new();
         m.record(1444. * 60., 2.9);
         m.record(1445. * 60., 5.);
-        assert!(m.suggestions(0., &[], &workouts).is_empty());
+        assert!(m.report(0., &[], &workouts, 0., 60.).0.is_empty());
         m.record(1444. * 60., 6.);
-        let r = m.suggestions(0., &[], &workouts);
+        let (r, windows) = m.report(0., &[], &workouts, 0., 60.);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0]["duration_min"], 11);
         assert_eq!(r[0]["start"], "23:55");
-        assert_eq!(r[0]["id"], m.suggestions(2., &[], &workouts)[0]["id"]);
+        assert_eq!(r[0]["active_kcal"], 54.);
+        assert_eq!(windows["1970-01-01"]["86100"], 525);
+        assert_eq!(windows["1970-01-02"]["86100"], 630);
+        assert_eq!(r[0]["id"], m.report(2., &[], &workouts, 0., 60.).0[0]["id"]);
         assert!(m
-            .suggestions(
+            .report(
                 0.,
                 &[json!({"start_unix":86400,"end_unix":90000})],
-                &workouts
+                &workouts,
+                0.,
+                60.
             )
+            .0
             .is_empty());
         workouts.insert(1440);
-        assert!(m.suggestions(0., &[], &workouts).is_empty());
+        assert!(m.report(0., &[], &workouts, 0., 60.).0.is_empty());
+    }
+    #[test]
+    fn short_dip_but_not_missing_data_or_sedentary_time() {
+        let mut m = Movement::default();
+        for i in 0..11 {
+            if i != 5 {
+                m.record((i * 60) as f64, 4.);
+            }
+        }
+        assert!(m.bouts().is_empty());
+        m.record(300., 1.5);
+        assert!(m.bouts().is_empty());
+        m.record(300., 2.);
+        assert_eq!(m.bouts(), vec![(0, 11, 10)]);
+        for i in 11..16 {
+            m.record((i * 60) as f64, 4.);
+        }
+        assert_eq!(m.bouts(), vec![(6, 16, 10)]);
+    }
+    #[test]
+    fn partial_minutes_replays_and_missing_coverage() {
+        let mut m = Movement::default();
+        for i in 0..5 {
+            m.record((i * 60) as f64, 5.);
+            m.record((i * 60) as f64, 2.);
+        }
+        m.record(300., 0.1);
+        assert_eq!(
+            m.energy(30, 300, 60.),
+            json!({"active_kcal":18.,"covered_s":270,"elapsed_s":300})
+        );
+        assert_eq!(m.energy(60, 300, 60.)["active_kcal"], 16.);
+        assert!(m.energy(61, 300, 60.)["active_kcal"].is_null());
+        assert!(m.energy(0, 0, 60.).is_null());
     }
 }
