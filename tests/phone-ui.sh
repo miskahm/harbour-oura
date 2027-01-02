@@ -12,7 +12,7 @@ if [[ -n ${2:-} ]]; then
     bsdtar -cf - "@$2" |
         ssh "${options[@]}" "$phone" "cd $remote && tar -xf - ./usr/bin/harbour-oura ./usr/share/harbour-oura/qml"
 fi
-scp -O "${options[@]}" qa/{QaPage,qa-main}.qml "$phone:$remote/"
+scp -O "${options[@]}" qa/{QaPage,qa-main,qa-forget}.qml tests/forget.py "$phone:$remote/"
 ssh "${options[@]}" "$phone" "cd $remote && unshare -m --propagation private bash -s" <<'REMOTE'
 set -eu
 if [ -f usr/bin/harbour-oura ]; then
@@ -22,18 +22,24 @@ else
     cp -R /usr/share/harbour-oura/qml .
 fi
 cp QaPage.qml qml/pages/
-cp qa-main.qml qml/harbour-oura.qml
+cp qa-forget.qml qml/harbour-oura.qml
 mount --bind "$PWD/qml" /usr/share/harbour-oura/qml
 chmod 711 .
 mkdir state
 chown defaultuser:defaultuser state
-runuser -u defaultuser -- bash -s <<'USER'
+run_ui_test() {
+    runuser -u defaultuser -- env XDG_RUNTIME_DIR="$runtime" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/dbus/user_bus_sock" \
+        WAYLAND_DISPLAY=../../display/wayland-0 QT_QPA_PLATFORM=wayland EGL_PLATFORM=wayland \
+        QSG_RENDER_LOOP=basic QT_WAYLAND_COMPOSITOR_NO_THROTTLE=1 \
+        QT_WAYLAND_DISABLE_WINDOWDECORATION=1 QT_WAYLAND_FORCE_DPI=96 "$@"
+}
+runtime=/run/user/$(id -u defaultuser)
+run_ui_test env QA_UI_BUS="unix:path=$runtime/dbus/user_bus_sock" \
+    dbus-run-session -- python3 -B forget.py --phone
+cp qa-main.qml qml/harbour-oura.qml
+run_ui_test bash -s <<'USER'
 set -eu
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/dbus/user_bus_sock
-export WAYLAND_DISPLAY=../../display/wayland-0 QT_QPA_PLATFORM=wayland EGL_PLATFORM=wayland
-export QSG_RENDER_LOOP=basic QT_WAYLAND_COMPOSITOR_NO_THROTTLE=1
-export QT_WAYLAND_DISABLE_WINDOWDECORATION=1 QT_WAYLAND_FORCE_DPI=96
 for demo in true false; do
     export XDG_DATA_HOME=$PWD/state/$demo
     export HOME=$XDG_DATA_HOME

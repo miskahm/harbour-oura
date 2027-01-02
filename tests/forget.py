@@ -1,11 +1,16 @@
 """A fake BlueZ service on a private session bus, never the phone or system bus."""
+import ctypes
+import json
+import time
 import os
 from pathlib import Path
 import subprocess
 import sys
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
-from gi.repository import GLib
+# Sailfish provides libglib and dbus-python without PyGObject.
+iterate = ctypes.CDLL("libglib-2.0.so.0").g_main_context_iteration
+iterate.argtypes = [ctypes.c_void_p, ctypes.c_int]
 
 DBusGMainLoop(set_as_default=True)
 bus = dbus.SessionBus()
@@ -35,29 +40,74 @@ class Adapter(dbus.service.Object):
     @dbus.service.method("org.bluez.Adapter1", in_signature="o")
     def RemoveDevice(self, path):
         calls.append(str(path))
-        if mode == "denied":
+        if mode == "denied" or (mode == "phone" and len(calls) == 1):
             raise dbus.exceptions.DBusException("denied", name="org.bluez.Error.NotAuthorized")
 
 
 manager = Manager(name, "/")
 controller = Adapter(name, adapter)
-loop = GLib.MainLoop()
 
 
-def finished():
-    if child.poll() is None:
-        return True
-    loop.quit()
-    return False
+def run(args, env, log=None):
+    deadline = time.monotonic() + 25
+    with subprocess.Popen(args, env=env, stdout=log, stderr=log) as child:
+        try:
+            while child.poll() is None:
+                iterate(None, 0)
+                if log:
+                    output = Path(log.name).read_text(errors="replace")
+                    if "QA RECOVERY_CANCEL_OK" in output or "QA FORGET_ERROR" in output:
+                        break
+                if time.monotonic() > deadline:
+                    raise RuntimeError("timeout")
+                time.sleep(.02)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    return child.returncode
+
+
+if sys.argv[1] == "--phone":
+    mode = "phone"
+    base = Path.cwd() / "state" / "forget"
+    data = base / "harbour-oura" / "harbour-oura"
+    data.mkdir(parents=True)
+    env = dict(os.environ, HOME=str(base), XDG_DATA_HOME=str(base),
+               DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"],
+               DBUS_SESSION_BUS_ADDRESS=os.environ["QA_UI_BUS"])
+    if env["DBUS_SYSTEM_BUS_ADDRESS"] == env["DBUS_SESSION_BUS_ADDRESS"]:
+        raise RuntimeError("requires private test bus")
+    settings = data / "settings.json"
+    settings.write_text(json.dumps(dict(ringName="QA isolated ring", setupDone=True,
+                                        ringAddress="hci0/dev_00_00_00_00_00_01")))
+    key = data / "oura.key"
+    key.write_text("0" * 32)
+    key.chmod(0o600)
+    log = base / "forget.log"
+    try:
+        with log.open("w") as stream:
+            run(["/usr/bin/harbour-oura"], env, stream)
+    finally:
+        lines = log.read_text(errors="replace").splitlines()
+        for line in lines:
+            if "QA " in line or line.startswith(("W ", "C ", "F ")):
+                print(line[:200])
+    assert not any(line.startswith(("W ", "C ", "F ")) for line in lines)
+    assert all(any("QA " + marker + "_OK" in line for line in lines)
+               for marker in ["CANCEL", "DENIED", "FORGOT", "RECOVERY_CANCEL"])
+    assert calls == [ring, ring] and not key.exists()
+    saved = json.loads(settings.read_text())
+    assert not saved["setupDone"] and not saved["ringAddress"] and not saved["ringName"]
+    print("QA FORGET_PERSISTENCE_OK")
+    sys.exit(0)
 
 
 for mode in ("paired", "denied", "absent", "off", "wrong", "ambiguous", "keyOnly", "recovery"):
     calls.clear()
     env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"],
                OURA_TEST_BUS="1", XDG_DATA_HOME=str(Path(sys.argv[1]).parent / mode))
-    child = subprocess.Popen([sys.argv[1], mode], env=env)
-    GLib.timeout_add(25, finished)
-    loop.run()
-    assert child.returncode == 0, mode
+    result = run([sys.argv[1], mode], env)
+    assert result == 0, mode
     assert calls == ([ring] if mode in ("paired", "denied", "recovery") else []), (mode, calls)
     print(mode, "passed")
