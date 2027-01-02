@@ -694,6 +694,10 @@ Page {
                     text: oura.workoutActive ? qsTr("Stop workout HR") : oura.liveActive ? qsTr("Stop measuring") : qsTr("Measure for 30 s")
                     onClicked: (oura.liveActive || oura.workoutActive) ? oura.stopLiveHr() : oura.startLiveHr(30)
                 }
+                QuietPulse {
+                    width: parent.width
+                    days: Format.arr(Format.obj(page.summary.stress).days)
+                }
             }
         }
     }

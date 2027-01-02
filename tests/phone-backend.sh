@@ -40,6 +40,8 @@ assert hourly["hours"] and hourly["latest"] is not None
 if sys.argv[2]:
     if "stress" in summary:
         days = summary["stress"]["days"]
+        pulse = days[0]["quiet_pulse"]
+        assert (pulse["low"]["bpm"], pulse["high"]["bpm"], pulse["baseline"]) == (59, 79, 67)
         assert days[0]["states"] == [1, 1, 1, 1] and days[0]["timeline"].count(None) == 92
         assert days[0]["resilience"] == {"complete":9, "recent":4}
         assert days[5]["baseline_days"] == 4 and not any(days[5]["states"])

@@ -140,3 +140,23 @@ function sleepTiming(data) {
     return { nights: nights, pairs: pairs, bedtime: pairs ? Math.round(start / pairs) : null,
              wake: pairs ? Math.round(end / pairs) : null };
 }
+
+// Least-squares change per week. Keep calendar distance across gaps and
+// require observations near both ends, excluding circular clock readings.
+function weeklyChange(values, key) {
+    if (key === "start" || key === "end" || values.length < 7) return null;
+    var n = 0, x = 0, y = 0, xx = 0, xy = 0, first = -1, last = -1;
+    for (var i = 0; i < values.length; i++) {
+        if (!number(values[i])) continue;
+        if (first < 0) first = i;
+        last = i;
+        n++;
+        x += i;
+        y += values[i];
+        xx += i * i;
+        xy += i * values[i];
+    }
+    if (n < 5 || 2 * n < values.length || 3 * (last - first) < 2 * (values.length - 1))
+        return null;
+    return 7 * (n * xy - x * y) / (n * xx - x * x);
+}

@@ -59,4 +59,11 @@ for (const [key, value] of Object.entries(expected)) {
     assert.equal(year.count, 1, key);
     assert.equal(year.mean, value, key);
 }
+assert.equal(T.weeklyChange([0, 1, null, 3, null, 5, 6], "steps"), 7);
+assert.equal(T.weeklyChange([7, 6, 5, 4, 3, 2, 1], "hrv"), -7);
+assert.equal(T.weeklyChange([2, 2, 2, 2, 2, 2, 2], "rhr"), 0);
+assert.equal(T.weeklyChange([0, 1, 2, 3, 4, 5, 6], "start"), null);
+assert.equal(T.weeklyChange([0, 1, null, null, null, 5, 6], "steps"), null);
+assert.equal(T.weeklyChange([0, 1, 2, 3, 4, null, null, null, null], "steps"), null);
+assert.equal(T.weeklyChange(Array(30).fill(null), "steps"), null);
 console.log("Trend tests passed");

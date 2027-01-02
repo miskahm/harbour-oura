@@ -233,6 +233,24 @@ Column {
             }
             Label {
                 width: parent.width
+                readonly property var rate: root.detailed ? Trends.weeklyChange(tile.current.values, tile.metric.key) : null
+                visible: Format.isNum(rate)
+                text: {
+                    if (!visible) return "";
+                    var m = tile.metric;
+                    var unit = m.key === "sleep" || m.key === "inBed" ? qsTr("min")
+                             : m.unit === "%" ? qsTr("percentage points")
+                             : m.key === "steps" ? qsTr("steps") : (m.unit || "");
+                    var change = Format.fmt(Math.abs(rate), Math.max(1, m.decimals || 0));
+                    var sign = Number(change) === 0 ? "" : rate > 0 ? "+" : "−";
+                    return qsTr("Fitted weekly change · %1").arg(sign + change + (unit ? " " + unit : ""));
+                }
+                color: Chart.colors.ink2
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.Wrap
+            }
+            Label {
+                width: parent.width
                 visible: tile.metric.key === "steps" && !oura.restMode
                 text: qsTr("%1 days at or above %2 steps").arg(tile.current.hits).arg(root.goal)
                 color: Chart.colors.good

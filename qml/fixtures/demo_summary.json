@@ -1167,12 +1167,12 @@
         ],
         "anchors": 1,
         "boots": 0,
-        "capture_max": 1798142400,
+        "capture_max": 1798149540,
         "capture_min": 1797206400,
         "latest_anchor_unix": 1797206400,
-        "max_ds": 9361000,
+        "max_ds": 9432400,
         "min_ds": 1000,
-        "span_h": 260.0
+        "span_h": 262.0
       }
     ],
     "undated_nights": [],
@@ -1187,16 +1187,16 @@
     "battery_recorded": null,
     "battery_recorded_hm": null,
     "battery_v": null,
-    "days_of_data": 10.8,
-    "decoded_events": 514,
-    "elapsed_days": 10.8,
+    "days_of_data": 10.9,
+    "decoded_events": 1934,
+    "elapsed_days": 10.9,
     "event_counts": [
       {
         "count": 1110,
         "name": "activity_information"
       },
       {
-        "count": 193,
+        "count": 353,
         "name": "green_ibi_quality_event"
       },
       {
@@ -1312,13 +1312,13 @@
     ],
     "next_cursor": 12345,
     "nights": 10,
-    "observed_coverage_days": 10.8,
+    "observed_coverage_days": 10.9,
     "observed_days": 11,
-    "raw_events": 514,
+    "raw_events": 1934,
     "serial": "DEMO0001",
     "streams": [
       {
-        "count": 193,
+        "count": 353,
         "name": "Heart beats"
       },
       {
@@ -1334,15 +1334,15 @@
         "name": "Skin temp"
       }
     ],
-    "synced": "Thu 12-24",
-    "synced_hm": "18:00",
-    "total_events": 514
+    "synced": "Sat 01-02",
+    "synced_hm": "22:42",
+    "total_events": 1934
   },
   "digest": "HRV -19%, resting HR +3 bpm. Recovery dipping, take it easy.",
   "fitness": {
     "vo2max": 45.4
   },
-  "generated_at": 1798128055.0,
+  "generated_at": 1798922571.0,
   "illness": null,
   "nights": [
     {
@@ -28396,6 +28396,18 @@
         "baseline_days": 9,
         "date": "2026-12-24",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": 67.0,
+          "count": 4,
+          "high": {
+            "bpm": 79,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 59,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 9,
           "recent": 4
@@ -28511,6 +28523,18 @@
         "baseline_days": 8,
         "date": "2026-12-23",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": 67.0,
+          "count": 4,
+          "high": {
+            "bpm": 79,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 59,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 8,
           "recent": 3
@@ -28626,6 +28650,18 @@
         "baseline_days": 7,
         "date": "2026-12-22",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": 67.0,
+          "count": 4,
+          "high": {
+            "bpm": 79,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 59,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 7,
           "recent": 2
@@ -28741,6 +28777,18 @@
         "baseline_days": 6,
         "date": "2026-12-21",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": 67.0,
+          "count": 4,
+          "high": {
+            "bpm": 79,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 59,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 6,
           "recent": 1
@@ -28856,6 +28904,18 @@
         "baseline_days": 5,
         "date": "2026-12-20",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": 67.0,
+          "count": 4,
+          "high": {
+            "bpm": 79,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 59,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 5,
           "recent": 0
@@ -28971,6 +29031,18 @@
         "baseline_days": 4,
         "date": "2026-12-19",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": null,
+          "count": 4,
+          "high": {
+            "bpm": 67,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 67,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 4,
           "recent": 0
@@ -29086,6 +29158,18 @@
         "baseline_days": 3,
         "date": "2026-12-18",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": null,
+          "count": 4,
+          "high": {
+            "bpm": 67,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 67,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 3,
           "recent": 0
@@ -29201,6 +29285,18 @@
         "baseline_days": 2,
         "date": "2026-12-17",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": null,
+          "count": 4,
+          "high": {
+            "bpm": 67,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 67,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 2,
           "recent": 0
@@ -29316,6 +29412,18 @@
         "baseline_days": 1,
         "date": "2026-12-16",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": null,
+          "count": 4,
+          "high": {
+            "bpm": 67,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 67,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 1,
           "recent": 0
@@ -29431,6 +29539,18 @@
         "baseline_days": 0,
         "date": "2026-12-15",
         "eligible": true,
+        "quiet_pulse": {
+          "baseline": null,
+          "count": 4,
+          "high": {
+            "bpm": 67,
+            "start": "16:00"
+          },
+          "low": {
+            "bpm": 67,
+            "start": "10:00"
+          }
+        },
         "resilience": {
           "complete": 0,
           "recent": 0

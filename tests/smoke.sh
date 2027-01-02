@@ -97,6 +97,12 @@ assert days[0]["states"] == [1,1,1,1] and days[0]["baseline_days"] == 9
 assert days[0]["resilience"] == {"complete":9,"recent":4}
 assert len(days[0]["timeline"]) == 96 and days[0]["timeline"].count(None) == 92
 assert days[5]["states"] == [0,0,0,0]
+pulse = days[0]["quiet_pulse"]
+assert (pulse["count"], pulse["baseline"]) == (4, 67)
+assert pulse["low"] == {"bpm":59,"start":"10:00"}
+assert pulse["high"] == {"bpm":79,"start":"16:00"}
+assert days[5]["quiet_pulse"]["baseline"] is None
+print("ok   dated quiet pulse and previous baseline")
 assert len(summary["nights"]) == 10, len(summary["nights"])
 n = summary["nights"][0]
 for k in ("ymd", "hrv_ms", "rhr", "deep_pct", "rem_pct", "sleep_score"):
@@ -186,6 +192,7 @@ print("ok   tenth pair unlocks resilience without changing earlier dates")
 with sqlite3.connect(root / "oura.db") as db:
     db.execute("DELETE FROM events WHERE tag=80")
 sparse = recalculate()["stress"]["days"][0]
+assert sparse["quiet_pulse"] is None
 assert sparse["windows"] == 0 and not any(sparse["states"])
 assert "level" not in sparse["resilience"]
 with sqlite3.connect(root / "oura.db") as db:

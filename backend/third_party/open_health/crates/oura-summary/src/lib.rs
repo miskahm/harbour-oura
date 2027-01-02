@@ -17,6 +17,7 @@ mod nightly;
 mod movement;
 mod workout;
 mod stress;
+mod quiet;
 mod readiness;
 pub mod research_export;
 pub mod ring_time;
@@ -2808,7 +2809,7 @@ pub fn build_summary(
                         0.0
                     };
                     let e = daily.entry(key).or_insert((0.0, 0.0));
-                    e.0 += (mv - 1.0).max(0.0) * weight / 60.0;
+                    e.0 += daily_active_kcal(mv, weight);
                     e.1 += step_rate;
                     *met_min.entry((local / 60.0).floor() as i64).or_insert(0.0) +=
                         (mv - 1.0).max(0.0);
@@ -3181,9 +3182,23 @@ pub fn build_summary(
     }))
 }
 
+// Daily active calories exclude sedentary minutes. Session estimates
+// retain their separate accounting for lighter intervals inside a workout.
+fn daily_active_kcal(met: f64, weight: f64) -> f64 {
+    if met > 1.5 { (met - 1.0) * weight / 60.0 } else { 0.0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daily_energy_excludes_sedentary_minutes() {
+        for met in [0.1, 1.0, 1.4, 1.5] {
+            assert_eq!(daily_active_kcal(met, 60.), 0.);
+        }
+        assert!((daily_active_kcal(1.6, 60.) - 0.6).abs() < 1e-8);
+    }
 
     #[test]
     fn battery_headline_prefers_the_newest_dated_reading() {

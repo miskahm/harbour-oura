@@ -12,6 +12,7 @@ const LOOKBACK: i64 = 56;
 #[derive(Default)]
 struct Window {
     stamps: BTreeSet<i64>,
+    pulse_range: super::quiet::Quarter,
     pairs: usize,
     squares: f64,
     intervals: f64,
@@ -28,10 +29,13 @@ impl Window {
             return;
         }
         let mut previous: Option<f64> = None;
-        for (ms, q) in ibi.iter().zip(quality) {
-            let current = ms
+        let samples = ibi.iter().zip(quality).map(|(ms, q)| {
+            ms
                 .as_f64()
-                .filter(|x| q == 1 && (300.0..=2000.0).contains(x));
+                .filter(|x| q == 1 && (300.0..=2000.0).contains(x))
+        });
+        self.pulse_range.packet(stamp, samples.clone());
+        for current in samples {
             if let (Some(a), Some(b)) = (previous, current) {
                 self.squares += (a - b).powi(2);
                 self.intervals += (a + b) / 2.;
@@ -74,7 +78,7 @@ impl History {
             self.windows
                 .entry((t + self.offset).div_euclid(SLOT))
                 .or_default()
-                .pulse((unix * 10.).round() as i64, v);
+                .pulse(((unix + self.offset as f64) * 10.).floor() as i64, v);
         }
     }
     pub fn movement(&mut self, unix: f64, met: f64) {
@@ -82,6 +86,7 @@ impl History {
         // The pulse pass finishes before the MET pass. No need to store quiet
         // minutes for windows without optical measurements.
         if let Some(w) = self.windows.get_mut(&local.div_euclid(SLOT)) {
+            w.pulse_range.movement(met);
             if met > 1.8 {
                 w.active = true;
             }
@@ -131,6 +136,7 @@ impl History {
             // must never borrow tomorrow's recovery or future calibration days.
             let resilience = resilience(day, &complete, &pairs);
             let wake = main.get(&day).map(|p| p.1);
+            let mut pulse = Vec::new();
             let mut quiet = Vec::new();
             if let Some(wake) = wake {
                 for (&slot, w) in self.windows.range(day * SLOTS..(day + 1) * SLOTS) {
@@ -144,6 +150,9 @@ impl History {
                             .is_some()
                     {
                         continue;
+                    }
+                    if let Some(bpm) = w.pulse_range.rate(w.minutes) {
+                        pulse.push((slot, bpm));
                     }
                     if let Some((hr, hrv)) = w.signals() {
                         quiet.push((slot, hr, hrv));
@@ -190,9 +199,10 @@ impl History {
                     }
                 }
             }
-            if day > last - 14 && (day == last || !quiet.is_empty()) {
+            if day > last - 14 && (day == last || !quiet.is_empty() || pulse.len() >= 2) {
                 days.push(
                     json!({"resilience":resilience,"date":date(day),"baseline_days":prior.len(),"wake":wake.is_some(),
+                    "quiet_pulse":super::quiet::range(&pulse, (prior.len() >= 5).then(|| centers(&prior).0)),
                     "windows":quiet.len(),"eligible":eligible,"states":states,"timeline":timeline}),
                 );
             }

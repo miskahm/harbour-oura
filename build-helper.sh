@@ -71,7 +71,7 @@ podman exec -u 100000:100000 "$CONTAINER" bash -c "
 "
 tar -C "$ROOT/backend" \
     --exclude='./target' --exclude='./.git' \
-    -cf - . | podman exec -u 100000:100000 -i "$CONTAINER" tar -C "$WORK/backend" -xf -
+    -cf - . | podman exec -u 100000:100000 -i "$CONTAINER" tar -C "$WORK/backend" --touch -xf -
 
 echo "==> building helper for ${TARGET} (rust target aarch64-unknown-linux-gnu)"
 podman exec -u 100000:100000 -w "$WORK/backend" "$CONTAINER" bash -c "
