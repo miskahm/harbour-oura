@@ -194,6 +194,7 @@ void OuraController::loadSettings()
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &perr);
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
+            m_activityReviews = o.value("activityReviews").toObject().toVariantMap();
             m_cvaProfile = o.value("cvaProfile").toObject().toVariantMap();
             m_autoSync = o.value("autoSync").toBool(true);
             m_setupDone = o.value(QStringLiteral("setupDone")).toBool();
@@ -238,6 +239,7 @@ void OuraController::loadSettings()
 bool OuraController::saveSettings()
 {
     QJsonObject o;
+    if (!m_activityReviews.isEmpty()) o.insert("activityReviews", QJsonObject::fromVariantMap(m_activityReviews));
     if (!m_cvaProfile.isEmpty()) o.insert("cvaProfile", QJsonObject::fromVariantMap(m_cvaProfile));
     o.insert("autoSync", m_autoSync);
     if (m_lastSync > 0) o.insert("lastSync", double(m_lastSync));
@@ -263,6 +265,25 @@ bool OuraController::saveSettings()
         setErrorText(tr("Could not save settings."));
         return false;
     }
+    return true;
+}
+
+bool OuraController::reviewActivity(const QString &id, const QString &decision)
+{
+    if (!QRegExp("[0-9]{10}").exactMatch(id)
+            || (decision != "confirmed" && decision != "dismissed" && !decision.isEmpty())
+            || (!m_demoMode && !m_hasKey)) return false;
+    auto &reviews = m_demoMode ? m_demoReviews : m_activityReviews;
+    const auto previous = reviews;
+    if (decision.isEmpty()) reviews.remove(id);
+    else reviews.insert(id, decision);
+    // UTC start seconds sort chronologically. Bound storage across syncs.
+    while (reviews.size() > 256) reviews.erase(reviews.begin());
+    if (!m_demoMode && !saveSettings()) {
+        reviews = previous;
+        return false;
+    }
+    emit activityReviewsChanged();
     return true;
 }
 
@@ -492,6 +513,7 @@ void OuraController::setDemoModeProperty(bool enabled)
     if (m_demoMode != enabled) {
         m_demoMode = enabled;
         emit demoModeChanged();
+        emit activityReviewsChanged();
         emit cvaProfileChanged();
         emit tagsChanged();
     }
@@ -802,6 +824,7 @@ void OuraController::initialize()
     emit rotateCoverChanged();
     emit stepGoalChanged();
     emit demoModeChanged();
+    emit activityReviewsChanged();
     emit cvaProfileChanged();
     emit ringAddressChanged();
     emit ringNameChanged();
@@ -1170,6 +1193,8 @@ bool OuraController::forgetRing()
         return false;
     }
     m_setupDone = false;
+    m_activityReviews.clear();
+    emit activityReviewsChanged();
     m_cvaProfile.clear();
     emit cvaProfileChanged();
     setRingAddressProperty(QString());

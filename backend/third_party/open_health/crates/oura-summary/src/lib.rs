@@ -14,6 +14,8 @@
 
 pub mod hourly_hr;
 mod nightly;
+mod movement;
+mod readiness;
 pub mod research_export;
 pub mod ring_time;
 pub mod sleep_score;
@@ -2721,6 +2723,7 @@ pub fn build_summary(
             ));
         }
     }
+    readiness::attach(&mut nights_json, tz);
     nights_json.reverse();
 
     asleep_by_day.retain(|day, _| !incomplete_sleep_days.contains(day));
@@ -2747,6 +2750,7 @@ pub fn build_summary(
     let mut prof_cnt: std::collections::BTreeMap<String, [u32; 96]> = Default::default();
     let mut daily: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
     let mut met_min: std::collections::BTreeMap<i64, f64> = Default::default();
+    let mut movement = movement::Movement::default();
     let weight = demo.weight_kg;
     // Resting daily expenditure via ecore's Schofield BMR (by age band + sex), instead
     // of the old flat `weight × 24` approximation. Added to active kcal for total kcal.
@@ -2768,9 +2772,14 @@ pub fn build_summary(
         }
         if let Ok(v) = serde_json::from_str::<Value>(jstr) {
             if let Some(met) = v["met"].as_array() {
-                for (i, m) in met.iter().enumerate() {
-                    let mv = m.as_f64().unwrap_or(1.0);
-                    let unix = unix_s_at(*ds, *cu) + i as f64 * 60.0;
+                // Short 0x50 packets advance by the CURRENT bin count. Treat
+                // the stamp as the final minute and resolve this clock only once.
+                let end = unix_s_at(*ds, *cu);
+                for (stamp, mv) in packed_series(*ds, met, 600) {
+                    let unix = end - (*ds - stamp) as f64 / 10.0;
+                    if unix >= recent_cut_unix {
+                        movement.record(unix, mv);
+                    }
                     let local = unix + tz * 3600.0;
                     let day_idx = (local / 86400.0).floor() as i64;
                     let (y, mo, dd) = civil(day_idx);
@@ -2796,6 +2805,18 @@ pub fn build_summary(
             }
         }
     }
+    let mut workout_minutes = std::collections::BTreeSet::new();
+    let suggestions = if movement.has_candidates()
+        && store.visit_workout_readings(|t, _| {
+            if t as f64 >= recent_cut_unix {
+                workout_minutes.insert(t.div_euclid(60));
+            }
+        }).is_ok()
+    {
+        movement.suggestions(tz, &nights_json, &workout_minutes)
+    } else {
+        Vec::new()
+    };
     for sess in activity.iter_mut() {
         let (Some(start), Some(dur)) = (sess["start"].as_str(), sess["duration_min"].as_f64())
         else {
@@ -3129,6 +3150,7 @@ pub fn build_summary(
         "cardio": cva,
         "fitness": { "vo2max": (vo2max * 10.0).round() / 10.0 },
         "activity": activity,
+        "activity_suggestions": suggestions,
         "activity_profile": activity_profile,
         "activity_daily": activity_daily,
         "vitals": {

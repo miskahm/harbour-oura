@@ -38,6 +38,12 @@ for night in summary["nights"]:
 assert any(day["steps"] > 0 for day in summary["activity_daily"].values())
 assert hourly["hours"] and hourly["latest"] is not None
 if sys.argv[2]:
+    if "activity_suggestions" in summary:
+        latest = summary["activity_suggestions"][0]
+        assert (latest["start"], latest["duration_min"]) == ("17:30", 30)
+        assert summary["nights"][0]["readiness"]["count"] == 6
+        assert summary["nights"][0]["readiness"]["preliminary"]
+        print("Readiness and packet-spanning movement passed")
     assert "profile" not in summary
     assert all(n["spo2_source"] == "firmware" for n in summary["nights"])
     assert any(n["hr_low_before_wake_min"] is not None for n in summary["nights"])

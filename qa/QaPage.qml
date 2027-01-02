@@ -35,6 +35,7 @@ Page {
     }
 
     property int dashboardStep: 0
+    property int insightStep: 0
     property int nightTest: 0
     property int tabTest: 0
 
@@ -278,6 +279,39 @@ Page {
         if (p.tab !== expectedTab) {
             log("SWIPE_ERROR step=" + dashboardStep + " actual=" + p.tab);
             dashboardStep = 7;
+        }
+        if (dashboardStep === 0 && insightStep < 4 && oura.activityReviews !== undefined) {
+            var readiness = findNamed(p, "readinessCard")
+            var motion = findNamed(p, "movementReview")
+            if (!readiness || !motion || !motion.visible || !readiness.visible) {
+                log("INSIGHTS_ERROR missing cards")
+                insightStep = 4
+                return
+            }
+            if (insightStep === 0) {
+                readiness.expanded = true
+                readiness.position = 1
+                oura.reviewActivity(motion.current.id, "confirmed")
+                motion.reviewed = true
+            } else if (insightStep === 1) {
+                inspectRoot("PAGE Contributor history", p)
+                if (readiness.night.wake_ymd !== p.nights[1].wake_ymd ||
+                        textLog.join(" ").indexOf("HRV balance") < 0 ||
+                        motion.decision !== "confirmed") log("INSIGHTS_ERROR contributors or confirmation")
+                oura.reviewActivity(motion.current.id, "dismissed")
+            } else if (insightStep === 2) {
+                if (motion.decision !== "dismissed") log("INSIGHTS_ERROR dismissal")
+                oura.reviewActivity(motion.current.id, "")
+                readiness.position = 0
+                readiness.expanded = false
+                motion.reviewed = false
+            } else {
+                if (motion.entries.length !== motion.sessions.length || motion.decision)
+                    log("INSIGHTS_ERROR undo")
+                log("INSIGHTS_OK")
+            }
+            insightStep++
+            return
         }
         if (dashboardStep === 1 && nightTest < 2) {
             if (nightTest === 1) {

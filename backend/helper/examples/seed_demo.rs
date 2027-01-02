@@ -303,14 +303,18 @@ fn main() -> Result<()> {
                 *m = 2.6;
             }
         }
-        insert_event(
-            &conn,
-            0x50,
-            "activity_information",
-            ds_for(local_midnight),
-            &json!({ "met": met }),
-            local_midnight,
-        )?;
+        // Exercise real packet boundaries, including a partial final packet.
+        for (index, bins) in met.chunks(13).enumerate() {
+            let last = local_midnight + (13 * index + bins.len() - 1) as i64 * 60;
+            insert_event(
+                &conn,
+                0x50,
+                "activity_information",
+                ds_for(last),
+                &json!({ "met": bins }),
+                last,
+            )?;
+        }
     }
 
     // Daytime HR samples for the last two days (hourly bars + latest HR).

@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.8.1
+Version:    0.9.0
 Release:    1
 Requires:   qml(Nemo.KeepAlive)
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
@@ -51,6 +51,9 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.9.0-1
+- Add experimental local Readiness with contributor history and movement suggestions.
+
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.8.1-1
 - Add optional profile reuse, nightly oxygen selection and overnight heart rate timing.
 - Reduce summary processing and identify additional recording events.

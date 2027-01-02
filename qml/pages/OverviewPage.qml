@@ -402,6 +402,11 @@ Page {
                 onClicked: oura.setRestMode(false)
             }
 
+            ReadinessCard {
+                width: parent.width
+                nights: page.nights
+            }
+
             // Digest ------------------------------------------------------------
 
             Label {
@@ -622,6 +627,12 @@ Page {
                         { label: "24", frac: 1 }
                     ]
                 }
+            }
+
+            MovementReview {
+                width: parent.width
+                sessions: Format.arr(page.summary.activity_suggestions)
+                enabled: !oura.workoutActive && !oura.liveActive
             }
 
             Card {

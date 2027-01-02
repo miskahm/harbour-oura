@@ -1044,6 +1044,120 @@
       0.0
     ]
   },
+  "activity_suggestions": [
+    {
+      "day": "2026-12-24",
+      "duration_min": 30,
+      "id": "1798126200",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-24",
+      "duration_min": 40,
+      "id": "1798108200",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-23",
+      "duration_min": 30,
+      "id": "1798039800",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-23",
+      "duration_min": 40,
+      "id": "1798021800",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-22",
+      "duration_min": 30,
+      "id": "1797953400",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-22",
+      "duration_min": 40,
+      "id": "1797935400",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-21",
+      "duration_min": 30,
+      "id": "1797867000",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-21",
+      "duration_min": 40,
+      "id": "1797849000",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-18",
+      "duration_min": 30,
+      "id": "1797607800",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-18",
+      "duration_min": 40,
+      "id": "1797589800",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-17",
+      "duration_min": 30,
+      "id": "1797521400",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-17",
+      "duration_min": 40,
+      "id": "1797503400",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-16",
+      "duration_min": 30,
+      "id": "1797435000",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-16",
+      "duration_min": 40,
+      "id": "1797417000",
+      "start": "12:30",
+      "vigorous": false
+    },
+    {
+      "day": "2026-12-15",
+      "duration_min": 30,
+      "id": "1797348600",
+      "start": "17:30",
+      "vigorous": true
+    },
+    {
+      "day": "2026-12-15",
+      "duration_min": 40,
+      "id": "1797330600",
+      "start": "12:30",
+      "vigorous": false
+    }
+  ],
   "cardio": null,
   "clock": {
     "epochs": [
@@ -1265,6 +1379,25 @@
       "raw_end_ds": 8821000,
       "raw_start": "23:00",
       "raw_start_ds": 8533000,
+      "readiness": {
+        "count": 6,
+        "groups": {
+          "body": 94.0,
+          "recovery": 88.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "rhr": 95.0,
+          "stages": 99.0,
+          "temperature": 94.0
+        },
+        "preliminary": true,
+        "score": 94.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 58.0,
       "series": {
@@ -3943,6 +4076,25 @@
       "raw_end_ds": 7957000,
       "raw_start": "23:00",
       "raw_start_ds": 7669000,
+      "readiness": {
+        "count": 6,
+        "groups": {
+          "body": 100.0,
+          "recovery": 91.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "rhr": 100.0,
+          "stages": 99.0,
+          "temperature": 100.0
+        },
+        "preliminary": true,
+        "score": 96.0,
+        "version": 1
+      },
       "rem_pct": 23.4,
       "rhr": 56.0,
       "series": {
@@ -6621,6 +6773,25 @@
       "raw_end_ds": 7093000,
       "raw_start": "23:00",
       "raw_start_ds": 6805000,
+      "readiness": {
+        "count": 6,
+        "groups": {
+          "body": 100.0,
+          "recovery": 86.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 72.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "rhr": 100.0,
+          "stages": 99.0,
+          "temperature": 100.0
+        },
+        "preliminary": true,
+        "score": 94.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 57.0,
       "series": {
@@ -9299,6 +9470,22 @@
       "raw_end_ds": 6229000,
       "raw_start": "23:00",
       "raw_start_ds": 5941000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 82.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 91.0,
+        "version": 1
+      },
       "rem_pct": 23.3,
       "rhr": 56.0,
       "series": {
@@ -11977,6 +12164,22 @@
       "raw_end_ds": 5365000,
       "raw_start": "23:00",
       "raw_start_ds": 5077000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 72.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 72.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 86.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 55.0,
       "series": {
@@ -14655,6 +14858,22 @@
       "raw_end_ds": 4501000,
       "raw_start": "23:00",
       "raw_start_ds": 4213000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 82.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 91.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 55.0,
       "series": {
@@ -17333,6 +17552,22 @@
       "raw_end_ds": 3637000,
       "raw_start": "23:00",
       "raw_start_ds": 3349000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 72.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 72.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 98.0
+        },
+        "preliminary": true,
+        "score": 86.0,
+        "version": 1
+      },
       "rem_pct": 23.6,
       "rhr": 54.0,
       "series": {
@@ -20011,6 +20246,22 @@
       "raw_end_ds": 2773000,
       "raw_start": "23:00",
       "raw_start_ds": 2485000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 82.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 91.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 55.0,
       "series": {
@@ -22677,6 +22928,22 @@
       "raw_end_ds": 1909000,
       "raw_start": "23:00",
       "raw_start_ds": 1621000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 73.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 73.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 86.0,
+        "version": 1
+      },
       "rem_pct": 23.6,
       "rhr": 54.0,
       "series": {
@@ -25343,6 +25610,22 @@
       "raw_end_ds": 1045000,
       "raw_start": "23:00",
       "raw_start_ds": 757000,
+      "readiness": {
+        "count": 4,
+        "groups": {
+          "recovery": 82.0,
+          "sleep": 99.0
+        },
+        "parts": {
+          "after_low": 82.0,
+          "awake": 99.0,
+          "duration": 100.0,
+          "stages": 99.0
+        },
+        "preliminary": true,
+        "score": 91.0,
+        "version": 1
+      },
       "rem_pct": 23.2,
       "rhr": 53.0,
       "series": {

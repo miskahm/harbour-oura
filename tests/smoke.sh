@@ -102,6 +102,11 @@ assert summary["device"]["serial"] == "DEMO0001"
 assert summary["symptoms"]["available"] is True
 assert len(hourly["hours"]) > 0
 assert hourly["latest"] is not None
+assert n["readiness"]["preliminary"] and 0 <= n["readiness"]["score"] <= 100
+assert "hrv" not in n["readiness"]["parts"]
+latest = summary["activity_suggestions"][0]
+assert (latest["day"], latest["start"], latest["duration_min"]) == ("2026-12-24", "17:30", 30)
+assert all(s["duration_min"] >= 10 for s in summary["activity_suggestions"])
 assert "profile" not in summary
 assert n["spo2_source"] == "firmware" and n["skin_temp_source"] == "window"
 assert any(n["hr_low_before_wake_min"] is not None for n in summary["nights"])

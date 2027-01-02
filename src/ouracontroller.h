@@ -42,6 +42,7 @@ class OuraController : public QObject
     Q_PROPERTY(bool hideCalories READ hideCalories NOTIFY activityPreferencesChanged)
     Q_PROPERTY(int maxHeartRate READ maxHeartRate NOTIFY activityPreferencesChanged)
     Q_PROPERTY(QVariantMap cvaProfile READ cvaProfile NOTIFY cvaProfileChanged)
+    Q_PROPERTY(QVariantMap activityReviews READ activityReviews NOTIFY activityReviewsChanged)
     Q_PROPERTY(QVariantMap tags READ tags NOTIFY tagsChanged)
     Q_PROPERTY(int stepGoal READ stepGoal NOTIFY stepGoalChanged)
     Q_PROPERTY(bool hasKey READ hasKey NOTIFY hasKeyChanged)
@@ -76,6 +77,7 @@ public:
     bool hideCalories() const { return m_hideCalories; }
     int maxHeartRate() const { return m_maxHeartRate; }
     QVariantMap cvaProfile() const { return m_demoMode ? QVariantMap() : m_cvaProfile; }
+    QVariantMap activityReviews() const { return m_demoMode ? m_demoReviews : m_activityReviews; }
     QVariantMap tags() const { return m_demoMode ? m_demoTags : m_tags; }
     int stepGoal() const { return m_stepGoal; }
     bool hasKey() const { return m_hasKey; }
@@ -103,6 +105,7 @@ public:
 
 public slots:
     void initialize();
+    bool reviewActivity(const QString &id, const QString &decision);
     bool saveCvaProfile(const QVariantMap &values);
     void refreshSummary();
     void refreshHourlyHr();
@@ -132,6 +135,7 @@ public slots:
 signals:
     void setupRequested();
     void featuresRead(const QVariantMap &modes);
+    void activityReviewsChanged();
     void cvaProfileChanged();
     void syncingChanged();
     void syncFinished(bool success);
@@ -225,6 +229,7 @@ private:
     bool m_restMode = false;
     bool m_hideCalories = false;
     int m_maxHeartRate = 0;
+    QVariantMap m_activityReviews, m_demoReviews;
     QVariantMap m_cvaProfile;
     QVariantMap m_tags, m_demoTags;
     bool m_tagsReadable = true;

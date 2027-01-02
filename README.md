@@ -8,6 +8,14 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.9.0 (candidate)
+
+- **Experimental Readiness.** Today shows a local 0–100 estimate with recovery, sleep and body balance. Tap **Show contributors** to see how much data is available and browse previous nights. Missing measurements carry no weight.
+- **Detected movement.** Review sustained moderate or vigorous activity after sync. Confirm, dismiss or undo a suggestion. The app checks recorded workout HR for overlap and keeps existing activity totals separate.
+- **Activity timing.** Packed movement samples now count backward from the final minute. Times and daily totals around midnight may shift when summaries refresh.
+
+See [Readiness and activity detection](READINESS.md) for formulas, baseline requirements, sources and limitations. These experimental features work without proprietary models.
+
 ## What's in [0.8.1](https://github.com/miskahm/harbour-oura/releases/tag/v0.8.1)
 
 - **Optional personalization.** In **Settings → Heart profile**, enter weight and enable **Personalize sleep and activity** to recalculate sleep scores and energy estimates with your profile. Existing profiles stay opted out until you enable it.
@@ -250,7 +258,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.8.1-1.aarch64.rpm
+rpm_file=harbour-oura-0.9.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
