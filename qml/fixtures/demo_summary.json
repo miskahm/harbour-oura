@@ -1335,14 +1335,14 @@
       }
     ],
     "synced": "Sat 01-02",
-    "synced_hm": "22:42",
+    "synced_hm": "22:44",
     "total_events": 1934
   },
   "digest": "HRV -19%, resting HR +3 bpm. Recovery dipping, take it easy.",
   "fitness": {
     "vo2max": 45.4
   },
-  "generated_at": 1798922571.0,
+  "generated_at": 1798922670.0,
   "illness": null,
   "nights": [
     {
@@ -29716,6 +29716,41 @@
     "score": 1.0,
     "status": "MAJOR_SIGNS",
     "trafficLight": "MAJOR_SIGNS"
+  },
+  "training": {
+    "date": "2026-12-24",
+    "history_days": 2,
+    "minutes": 1440,
+    "moderate": 40,
+    "points": 100,
+    "usual": null,
+    "vigorous": 30,
+    "weeks": [
+      {
+        "days": 7,
+        "from": "2026-12-17",
+        "points": 500,
+        "to": "2026-12-23"
+      },
+      {
+        "days": 2,
+        "from": "2026-12-10",
+        "points": null,
+        "to": "2026-12-16"
+      },
+      {
+        "days": 0,
+        "from": "2026-12-03",
+        "points": null,
+        "to": "2026-12-09"
+      },
+      {
+        "days": 0,
+        "from": "2026-11-26",
+        "points": null,
+        "to": "2026-12-02"
+      }
+    ]
   },
   "tz": 2.0,
   "vitals": {

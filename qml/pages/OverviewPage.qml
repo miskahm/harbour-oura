@@ -630,6 +630,11 @@ Page {
                 }
             }
 
+            TrainingCard {
+                width: parent.width
+                report: Format.obj(page.summary.training)
+            }
+
             StressCard {
                 width: parent.width
                 report: Format.obj(page.summary.stress)

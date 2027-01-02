@@ -28,6 +28,7 @@ python3 -B -m unittest discover -s tests
 node tests/features.cjs
 node tests/trends.cjs
 node tests/workout.cjs
+node tests/stress-periods.cjs
 tests/smoke.sh
 ```
 

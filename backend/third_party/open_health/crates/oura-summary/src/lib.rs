@@ -18,6 +18,7 @@ mod movement;
 mod workout;
 mod stress;
 mod quiet;
+mod training;
 mod readiness;
 pub mod research_export;
 pub mod ring_time;
@@ -2759,6 +2760,7 @@ pub fn build_summary(
     let mut daily: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
     let mut met_min: std::collections::BTreeMap<i64, f64> = Default::default();
     let mut movement = movement::Movement::default();
+    let mut training = training::Training::new(history_stats.latest_unix, tz);
     let weight = demo.weight_kg;
     // Resting daily expenditure via ecore's Schofield BMR (by age band + sex), instead
     // of the old flat `weight × 24` approximation. Added to active kcal for total kcal.
@@ -2788,6 +2790,7 @@ pub fn build_summary(
                     let unix = end - (*ds - stamp) as f64 / 10.0;
                     if point.source.is_dated() && unix >= stress.cutoff() as f64 {
                         stress.movement(unix, mv);
+                        training.record(unix, mv);
                     }
                     if unix >= recent_cut_unix {
                         movement.record(unix, mv);
@@ -2823,8 +2826,9 @@ pub fn build_summary(
             workout_minutes.insert(t.div_euclid(60));
         }
     }).is_ok();
-    let stress = stress.report(&nights_json, &workout_minutes,
-        workouts_ok && store.single_event_source().unwrap_or(false));
+    let single_ring = store.single_event_source().unwrap_or(false);
+    let stress = stress.report(&nights_json, &workout_minutes, workouts_ok && single_ring);
+    let training = training.report(single_ring);
     let suggestions = if movement.has_candidates() && workouts_ok {
         movement.suggestions(tz, &nights_json, &workout_minutes)
     } else {
@@ -3167,6 +3171,7 @@ pub fn build_summary(
         "activity": activity,
         "activity_suggestions": suggestions,
         "stress": stress,
+        "training": training,
         "activity_profile": activity_profile,
         "activity_daily": activity_daily,
         "vitals": {

@@ -92,6 +92,11 @@ python3 - "$TMP/summary.json" "$TMP/hourly-hr.json" "$HELPER" <<'PY'
 import json, sys
 summary = json.load(open(sys.argv[1]))["data"]
 hourly = json.load(open(sys.argv[2]))["data"]
+load = summary["training"]
+assert (load["date"],load["minutes"],load["points"]) == ("2026-12-24",1440,100)
+assert (load["moderate"], load["vigorous"]) == (40,30)
+assert load["weeks"][0]["points"] == 500 and load["weeks"][1]["points"] is None
+assert load["history_days"] == 2 and load["usual"] is None
 days = summary["stress"]["days"]
 assert days[0]["states"] == [1,1,1,1] and days[0]["baseline_days"] == 9
 assert days[0]["resilience"] == {"complete":9,"recent":4}

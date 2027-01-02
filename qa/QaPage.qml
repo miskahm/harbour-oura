@@ -286,12 +286,20 @@ Page {
             var workout = findNamed(p, "workoutCard")
             var sport = findNamed(p, "movementSport")
             var stress = findNamed(p, "stressCard")
+            var training = findNamed(p, "trainingCard")
             if (!readiness || !motion || !motion.visible || !readiness.visible) {
                 log("INSIGHTS_ERROR missing cards")
                 insightStep = 4
                 return
             }
             if (insightStep === 0) {
+                if (training) training.expanded = true
+                var pulse = findNamed(p, "quietPulse")
+                if (pulse) {
+                    if (!pulse.latest || pulse.latest.quiet_pulse.low.bpm !== 59 ||
+                            pulse.latest.quiet_pulse.high.bpm !== 79) log("PULSE_ERROR quiet range")
+                    pulse.expanded = true
+                }
                 if (stress) {
                     stress.expanded = true
                     stress.selected = 40
@@ -309,6 +317,14 @@ Page {
                 motion.reviewed = true
             } else if (insightStep === 1) {
                 inspectRoot("PAGE Contributor history", p)
+                if (training) {
+                    if (!training.visible || training.weeks.length !== 4 || training.week.points !== 500 ||
+                            training.report.points !== 100 || !stress || stress.periods.length !== 2 ||
+                            stress.periods[0].start !== 40 || stress.periods[1].state !== 3)
+                        log("TRAINING_ERROR weekly load or stress periods")
+                    else log("TRAINING_OK")
+                    training.expanded = false
+                }
                 if (stress) {
                     if (!stress.visible || !stress.ready || stress.mature || stress.timeline[40] !== 0 ||
                             textLog.join(" ").indexOf("10:00 · Restored") < 0)

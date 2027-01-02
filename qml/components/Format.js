@@ -501,3 +501,21 @@ function stageName(code) {
     }
     return "Awake";
 }
+
+// Group adjacent Stressed (3) and Restored (0) quarters. A gap, even a
+// single null, ends the period. End is exclusive and may equal midnight.
+function stressPeriods(timeline) {
+    var periods = [];
+    var slots = arr(timeline);
+    for (var i = 0; i < Math.min(96, slots.length); ++i) {
+        var state = slots[i];
+        if (state !== 0 && state !== 3) continue;
+        var last = periods[periods.length - 1];
+        if (last && last.state === state && last.end === i) {
+            last.end++;
+        } else {
+            periods.push({state:state, start:i, end:i + 1});
+        }
+    }
+    return periods;
+}

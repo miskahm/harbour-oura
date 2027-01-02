@@ -14,6 +14,7 @@ Card {
     readonly property var day: days[position] || ({})
     readonly property var resilience: day.resilience || ({})
     readonly property var timeline: day.timeline || []
+    readonly property var periods: Format.stressPeriods(timeline)
     readonly property bool ready: day.baseline_days >= 5 && day.windows > 0
     readonly property bool mature: Format.isNum(resilience.level)
     readonly property var palette: [Chart.colors.good, Chart.colors.light, Chart.colors.wake, Chart.colors.bad]
@@ -98,6 +99,30 @@ Card {
             width: parent.width
             text: modelData + " · " + Format.fmtDurationMinutes(card.day.states[index] * 15)
             color: card.palette[index]
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
+    }
+    SectionTitle {
+        visible: card.ready && card.expanded
+        text: qsTr("Quiet periods")
+    }
+    Label {
+        width: parent.width
+        visible: card.ready && card.expanded && card.periods.length === 0
+        text: qsTr("No stressed or restored intervals on this date.")
+        color: Chart.colors.ink2
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.Wrap
+    }
+    Repeater {
+        model: card.ready && card.expanded ? card.periods : []
+        Label {
+            width: parent.width
+            text: card.timeLabel(modelData.start) + "–" + card.timeLabel(modelData.end)
+                  + " · " + card.states[modelData.state] + " · "
+                  + Format.fmtDurationMinutes((modelData.end - modelData.start) * 15)
+            color: card.palette[modelData.state]
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }

@@ -8,6 +8,11 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.13.0
+
+- **Training load.** Review moderate and vigorous minutes, compare four weeks and see how a complete week compares with your earlier activity. Missing coverage remains visible.
+- **Stress and recovery.** Open Daytime stress details for the start, end and duration of each stressed or restored period. Gaps separate periods. See [training points and quiet periods](TRAINING.md).
+
 ## What's in 0.12.0
 
 - **Quiet waking pulse.** Today shows the lowest and highest well-sampled 15-minute averages and when they occurred. Expand the history to compare dates. This view is for retrospective use only.
@@ -276,7 +281,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.12.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.13.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

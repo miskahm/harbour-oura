@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.12.0
+Version:    0.13.0
 Release:    1
 Requires:   qml(Nemo.KeepAlive)
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
@@ -51,6 +51,9 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.13.0-1
+- Add weekly training load, personal comparisons and grouped stress and recovery periods.
+
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.12.0-1
 - Show quiet waking pulse ranges, fit weekly changes and exclude sedentary calories.
 

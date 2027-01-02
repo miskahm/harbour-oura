@@ -58,7 +58,7 @@ for demo in true false; do
     done
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
-    grep -E '^W |^C |^F |CoverStates failures|QA (GESTURES_OK|STRESS_OK|WORKOUT_OK|INSIGHTS_OK|FEATURES_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -40
+    grep -E '^W |^C |^F |CoverStates failures|QA (GESTURES_OK|TRAINING_OK|STRESS_OK|WORKOUT_OK|INSIGHTS_OK|FEATURES_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -40
     grep -q 'QA ALL_DONE' "$log" || { grep "QA " "$log" | tail -12 | cut -c1-180; exit 1; }
     grep -q "SUMMARY overflows=0 truncatedButtons=0 badTexts=0 demoMode=$demo" "$log"
     if grep -Eq '^[WCF] |QA (.*ERROR|.*TIMEOUT|.*FAILED|PAGE_NOT_ACTIVE|TICK_BUDGET_EXCEEDED)' "$log"; then exit 1; fi
@@ -70,6 +70,9 @@ for demo in true false; do
         grep -q 'QA INSIGHTS_OK' "$log"
         if [ -f "$PWD/qml/components/StressCard.qml" ]; then
             grep -q 'QA STRESS_OK' "$log"
+        fi
+        if [ -f "$PWD/qml/components/TrainingCard.qml" ]; then
+            grep -q 'QA TRAINING_OK' "$log"
         fi
         if [ -f "$PWD/qml/components/WorkoutCard.qml" ]; then
             grep -q 'QA WORKOUT_OK' "$log"
