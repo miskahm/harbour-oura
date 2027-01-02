@@ -598,8 +598,13 @@ CoverBackground {
             CoverSlide {
                 visible: root.slide === 2 && !root.summaryEmpty
                 title: qsTr("Activity")
-                detail: root.activity && root.activity.movement_through
-                        ? root.activityKey.slice(5) + " " + root.activity.movement_through : root.activityKey
+                detail: {
+                    var day = root.activity
+                    if (!day) return root.activityKey
+                    var latest = day.movement_through || ""
+                    if (day.gait_through && day.gait_through > latest) latest = day.gait_through
+                    return latest ? root.activityKey.slice(5) + " " + latest : root.activityKey
+                }
 
                 Label {
                     width: parent.width

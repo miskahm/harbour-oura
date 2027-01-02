@@ -8,13 +8,18 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.18.0
+
+- **Experimental gait-based steps.** Install your own step decoder and counter to estimate steps from synced gait and motion packets. Today shows the source, coverage and latest data time. See [private setup](README.md#bring-your-own-models).
+- **Fallback and corrections.** Minutes without a usable model result retain the intensity estimate. The two sources never count the same minute twice. Cycling and swimming corrections use the selected counts. See [how steps are calculated](READINESS.md#steps-and-energy-after-a-sync).
+
+<details>
+<summary>Earlier releases</summary>
+
 ## What's in 0.17.1
 
 - **Sleep detection.** Short bedtime markers without sleep evidence no longer combine into a long sleep during quiet wakefulness. Existing history is recalculated when the app opens. The ring records stay intact.
 - **Naps.** Short sessions can still appear when the ring supplies sleep stages or sustained asleep states. A real nap without this evidence may be missed. See [sleep timing and limits](README.md#sleep-timing-and-limits).
-
-<details>
-<summary>Earlier releases</summary>
 
 ## What's in 0.17.0
 
@@ -211,6 +216,16 @@ Your profile stays in owner-only settings. **Clear profile** removes it and hide
 
 Oura owns the proprietary PyTorch models. The repository and GitHub releases contain the integration code and synthetic tests. They exclude Oura’s model files, weights, keys, and the optional PyTorch runtime. The app does not download or decrypt models. The vendored open_oura source also contains an independent [sleep classifier trained on simulated nights](backend/third_party/open_oura/crates/oura-analysis/src/ported/sleepstaging/bundled.rs), unrelated to the proprietary CVA models.
 
+### Experimental step counter
+
+1. Place your own trusted, authorized TorchScript files in the ignored **notes/models/** directory. The filenames are `steps_motion_decoder_2_0_0.pt` and `step_counter_1_3_0.pt`.
+2. Run `tools/install-step-models.sh root@phone` over SSH, replacing the host with your aarch64 Sailfish phone running Python 3.11. The installer reuses the private runtime or uses `uv` on the host to install it (about 460 MiB). It checks both models before installing them together under `/usr/share/harbour-oura/cva/steps/`. No CVA model or personal profile is needed.
+3. Enable **Step motion** in Ring features, restart the app and sync. Check **Today → Activity** for the step source. Model inference runs locally and can add several seconds to a refresh. It does not update live while walking.
+
+The app uses ten calendar days ending with the most recent motion or gait packet. Older days revert to the intensity estimate as the window advances. Totals can change after a sync or if models become unavailable. This integration is experimental and can overcount or miss steps. Never load an untrusted model.
+
+### Cardiovascular age setup
+
 For experimental cardiovascular age estimates on your own phone:
 
 1. Install the app RPM. You can use sync, the dashboard and recording progress without this extra setup.
@@ -275,7 +290,7 @@ After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/pho
 
 The phone harness first runs `qa/qa-forget.qml` with a synthetic pairing. A private bus replaces the system bus for that process. The test cancels Forget ring, simulates a permission denial, retries removal and checks that guided setup opens. It then cancels recovery and verifies the key and saved settings on disk. A successful run prints `QA FORGET_PERSISTENCE_OK` before the dashboard checks. The host test also covers stale pairing recovery, adapter changes, missing bonds and ambiguous devices.
 
-For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. Only the optional CVA runtime uses Python on the phone.
+For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. The optional gait and CVA workers share the same private Python runtime.
 
 The core Rust summary works without any external models. The optional host check `python tests/local_models.py` loads trusted local TorchScript files from the ignored `notes/models/` folder using CPU PyTorch 2.8.0. Keep all model assets and keys out of Git and distribution packages. To register the sleep operators, install NumPy and run:
 
@@ -286,6 +301,8 @@ PYTHONPATH=/path/to/open_health/tools python tests/local_models.py --nssa
 This checks loading and a subset of synthetic calls. The Atlas trendline probe tests linear inputs over four window lengths and a short-history rejection. Its metric selector is unverified. Dashboard trends use native calendar arithmetic. Daytime stress requires time-aligned signals beyond the daily summaries. Sleep staging still requires separate classifier weights for inference. Activity 3.1.15 takes optional settings matrices where 3.1.12 accepted scalar options. The host-only `tools/local_cva.py` adapter selects CVA 1.3.0 for 50 Hz PPG (1,500 samples per segment with timestamps) or 2.1.5 for 128-feature embeddings. Passing raw samples to 2.1.5 causes error 112. Its synthetic test checks the interface using random features. Generating compatible embeddings from ring signals remains unresolved. Known blocked probes are reported separately from unexpected failures. These checks do not establish accuracy or on-device compatibility.
 
 ### Optional optical recording checks
+
+Run `python3 -B tests/step_worker.py` with CPU PyTorch for gait tests. Run `tests/phone-cardio.sh root@phone --steps` on a phone with both private step models to check that a valid model zero replaces an intensity estimate inside Sailjail.
 
 With the app and private runtime installed, run `tests/phone-cardio.sh root@phone` to exercise the My Health card under the normal Sailjail profile. The test binds temporary settings and 14 synthetic nights in a private mount namespace. It checks the ready state without writing to personal history. Run `python3 tests/cva_baseline.py /path/to/seed_demo.db backend/target/release/oura-sailfish-helper` on a model-free host to check the collecting, missing profile and missing runtime states.
 
@@ -320,7 +337,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.17.1-1.aarch64.rpm
+rpm_file=harbour-oura-0.18.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
@@ -335,7 +352,7 @@ The authenticated `features` command is read-only unless supplied with `--change
 
 ## QA harness & Sailfish gotchas
 
-The phone checks select required features by installed RPM version or by the candidate's standard filename. A renamed candidate uses the current spec version. Keep the original filename when testing older builds. The checks cover the additions from 0.9 through 0.17, including movement timestamps, quiet pulse, weekly trends, training coverage, contributor bars, cycling and swimming corrections, and Routes matching with gaps. The ten-night demo exercises calibration. The UI harness also injects a temporary mature stress report to test the contributor display. The smoke test compares deterministic demo sections with newly generated synthetic data.
+The phone checks select required features by installed RPM version or by the candidate's standard filename. A renamed candidate uses the current spec version. Keep the original filename when testing older builds. The checks cover the additions from 0.9 through 0.18, including step sources, movement timestamps, quiet pulse, weekly trends, training coverage, contributor bars, cycling and swimming corrections, and Routes matching with gaps. The ten-night demo exercises calibration. The UI harness also injects a temporary mature stress report to test the contributor display. The smoke test compares deterministic demo sections with newly generated synthetic data.
 
 Run `node tests/features.cjs` for switch dependencies, `tests/forget.sh` for controller behavior on a private bus and `cargo test --locked --workspace` in `backend/` for the BLE protocol, readback and history tests.
 

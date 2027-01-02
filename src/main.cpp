@@ -26,12 +26,12 @@ namespace {
 
 // Sailjail exposes system libraries and the application data directory. Load
 // the optional Python runtime only in a dedicated child, with a fixed script.
-int runCardioWorker()
+int runModelWorker(const char *resource)
 {
     void *lib = dlopen("libpython3.11.so.1.0", RTLD_NOW | RTLD_GLOBAL);
     if (!lib) return 1;
     auto run = reinterpret_cast<int (*)(int, char **)>(dlsym(lib, "Py_BytesMain"));
-    QFile script(":/worker/cardio_worker.py");
+    QFile script(QString::fromLatin1(resource));
     if (!run || !script.open(QIODevice::ReadOnly)) return 1;
     auto code = script.readAll();
     char name[] = "/usr/bin/harbour-oura";
@@ -70,7 +70,9 @@ int main(int argc, char *argv[])
 {
     umask(0077);
     if (argc == 2 && std::strcmp(argv[1], "--oura-cva-worker") == 0)
-        return runCardioWorker();
+        return runModelWorker(":/worker/cardio_worker.py");
+    if (argc == 2 && std::strcmp(argv[1], "--oura-step-worker") == 0)
+        return runModelWorker(":/worker/step_worker.py");
     if (argc > 1 && std::strcmp(argv[1], "--oura-helper") == 0)
         return oura_helper_main();
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));

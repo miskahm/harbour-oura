@@ -8,6 +8,7 @@
 //! stderr (tracing), never to stdout.
 
 mod cardio;
+mod steps;
 mod cli;
 mod cmds;
 mod error;

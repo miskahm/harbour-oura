@@ -4,6 +4,7 @@
         <file>demo_hourly_hr.json</file>
     </qresource>
     <qresource prefix="/worker">
+        <file alias="step_worker.py">../../src/step_worker.py</file>
         <file alias="cardio_worker.py">../../src/cardio_worker.py</file>
     </qresource>
 </RCC>

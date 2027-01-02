@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.17.1
+Version:    0.18.0
 Release:    1
 Requires:   qml(Nemo.KeepAlive)
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
@@ -51,6 +51,9 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.18.0-1
+- Add optional local gait-based steps with movement intensity fallback and source labels.
+
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.17.1-1
 - Check short bedtime markers before merging or extending them into sleep windows.
 

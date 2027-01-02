@@ -59,8 +59,12 @@ impl ModelRunner for Runner {
 
     fn run(&self, input: ModelInputs) -> ModelOutputs {
         let user = input.device.and_then(|d| self.paired(d)).and_then(profile);
+        let steps = input.device.filter(|d| self.paired(*d).is_some())
+            .and_then(|(serial, _)| crate::steps::estimate(&input, serial).ok())
+            .unwrap_or_default();
         let state = baseline(input, user).unwrap_or_else(|_| json!({"status":"unavailable"}));
         ModelOutputs {
+            steps,
             cva: Some(state),
             ..Default::default()
         }
@@ -226,20 +230,22 @@ fn baseline(input: ModelInputs, user: Option<[f64; 4]>) -> Result<Value> {
 }
 
 fn infer(nights: &Nights, user: [f64; 4]) -> Result<Daily> {
+    let output = run_worker("--oura-cva-worker", &json!({"nights":nights,"profile":user}))?;
+    Ok(serde_json::from_slice(&output)?)
+}
+
+pub(crate) fn run_worker(command: &str, request: &Value) -> Result<Vec<u8>> {
     let mut worker = Command::new(std::env::current_exe()?)
-        .arg("--oura-cva-worker")
+        .arg(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let sent = serde_json::to_writer(
-        worker.stdin.take().unwrap(),
-        &json!({"nights":nights,"profile":user}),
-    );
+    let sent = serde_json::to_writer(worker.stdin.take().unwrap(), request);
     let out = worker.wait_with_output()?;
     sent?;
     ensure!(out.status.success());
-    Ok(serde_json::from_slice(&out.stdout)?)
+    Ok(out.stdout)
 }
 
 fn evaluate(

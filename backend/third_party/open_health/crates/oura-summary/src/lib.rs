@@ -95,6 +95,8 @@ pub struct ModelInputs<'a> {
 /// Raw model outputs, matching the Python runners' `--json` shape.
 #[derive(Default)]
 pub struct ModelOutputs {
+    /// Optional per-minute step counts keyed by UTC minute, including observed zeroes.
+    pub steps: std::collections::BTreeMap<i64, u32>,
     pub sleep_batch: Option<Value>, // run_sleep_model.py --batch
     pub cva: Option<Value>,         // run_cva_model.py
     pub activity: Option<Value>,    // run_activity_model.py
@@ -2492,6 +2494,7 @@ pub fn build_summary(
         .map(|nt| [nt.start_ds, nt.end_ds, nt.captured_unix])
         .collect();
     let ModelOutputs {
+        steps: gait_steps,
         sleep_batch,
         cva,
         activity: activity_raw,
@@ -2860,9 +2863,24 @@ pub fn build_summary(
             }
         }
     }
+    let source = store.single_event_source().ok().flatten();
+    let single_ring = source.is_some();
+    if single_ring {
+        movement.gait = gait_steps;
+    }
+    let mut gait_coverage = std::collections::BTreeMap::<String, (u32, i64)>::new();
+    let mut fallback = std::collections::BTreeSet::new();
+    for (&minute, &steps) in &movement.gait {
+        let key = ymd_label((minute * 60) as f64, tz);
+        let entry = gait_coverage.entry(key.clone()).or_default();
+        entry.0 += 1;
+        entry.1 = minute;
+        // A gait packet can arrive before the next batch of MET minutes.
+        daily.entry(key).or_default().1 += f64::from(steps);
+    }
     let mut coverage = std::collections::BTreeMap::<String, u32>::new();
     let mut latest_movement = std::collections::BTreeMap::new();
-    for (&minute, &mv) in &movement.0 {
+    for (&minute, &mv) in &movement.met {
         let local_minute = minute + (tz * 60.).round() as i64;
         let key = ymd_label((minute * 60) as f64, tz);
         let bucket = (local_minute.rem_euclid(1440) / 15) as usize;
@@ -2872,15 +2890,19 @@ pub fn build_summary(
             *coverage.entry(key.clone()).or_default() += 1;
             latest_movement.insert(key.clone(), minute);
         }
+        let modeled = movement.gait.contains_key(&minute);
+        if !modeled && mv >= 0.5 {
+            fallback.insert(key.clone());
+        }
         let e = daily.entry(key).or_default();
         e.0 += daily_active_kcal(mv, weight);
-        e.1 += f64::from(movement::step_estimate(mv));
+        if !modeled {
+            e.1 += f64::from(movement::step_estimate(mv));
+        }
         met_min.insert(local_minute, (mv - 1.0).max(0.0));
     }
     let mut workout_minutes = std::collections::BTreeSet::new();
     let mut recordings = workout::Recordings::default();
-    let source = store.single_event_source().ok().flatten();
-    let single_ring = source.is_some();
     let workouts_ok = store.visit_workout_history(|serial, t, bpm, start| {
         let matches = source.as_deref().map(str::as_bytes) == Some(serial)
             && !serial.is_empty() && serial != b"unknown";
@@ -2934,13 +2956,23 @@ pub fn build_summary(
     let activity_daily: Value = daily
         .iter()
         .map(|(k, (act, steps))| {
+            let gait = gait_coverage.get(k);
+            let mode = match (gait, fallback.contains(k)) {
+                (Some(_), true) => "mixed",
+                (Some(_), false) => "gait",
+                _ => "intensity",
+            };
+            let has_met = prof_cnt.contains_key(k);
             // walking distance from steps via ecore's actinfo_steps_to_meters (0.762 m/step)
             let distance_m = oura_analysis::ported::metabolic::steps_to_meters(*steps as u32);
             (
                 k.clone(),
                 json!({
-                    "active_kcal": act.round(),
-                    "total_kcal": (bmr_kcal_day + act).round(),
+                    "active_kcal": has_met.then(|| act.round()),
+                    "total_kcal": has_met.then(|| (bmr_kcal_day + act).round()),
+                    "step_source": mode,
+                    "gait_minutes": gait.map_or(0, |g| g.0),
+                    "gait_through": gait.map(|g| hm((g.1 * 60) as f64, tz)),
                     "steps": steps,
                     "movement_through": latest_movement.get(k).map(|m| hm((m * 60) as f64, tz)),
                     "estimated_steps": steps,
@@ -3246,7 +3278,7 @@ pub fn build_summary(
         "activity": activity,
         "activity_suggestions": suggestions,
         "workout_energy": workout_energy,
-        "route_motion": route_motion::runs(&movement.0, history_stats.latest_unix, single_ring),
+        "route_motion": route_motion::runs(&movement, history_stats.latest_unix, single_ring),
         "stress": stress,
         "training": training,
         "activity_profile": activity_profile,

@@ -614,10 +614,20 @@ Page {
                     width: parent.width
                     objectName: "movementCoverage"
                     visible: !!page.activity && Format.isNum(page.activity.movement_minutes)
-                    text: !visible ? "" : qsTr("Steps and distance estimated from %1 of movement data.").arg(Format.fmtDurationMinutes(page.activity.movement_minutes))
-                          + (page.activity.movement_through ? qsTr(" Latest movement data %1 at %2.").arg(page.activityKey).arg(page.activity.movement_through) : "")
-                          + qsTr(" Updates after sync. Light movement may add no steps.")
-                          + (page.activity.excluded_steps ? qsTr(" Cycling or swimming excluded.") : "")
+                    text: {
+                        if (!visible) return ""
+                        var day = page.activity
+                        var message = day.step_source === "gait" ? qsTr("Experimental gait model.")
+                                : day.step_source === "mixed" ? qsTr("Experimental gait model with intensity fallback.")
+                                : qsTr("Steps estimated from movement intensity. Light walks may be missed.")
+                        if (day.gait_minutes > 0)
+                            message += " " + qsTr("Gait data in %1 minutes through %2.").arg(day.gait_minutes).arg(day.gait_through)
+                        if (day.movement_through)
+                            message += " " + qsTr("Intensity data through %1.").arg(day.movement_through)
+                        message += " " + qsTr("Data for %1 updates after sync.").arg(page.activityKey)
+                        if (day.excluded_steps) message += qsTr(" Cycling or swimming excluded.")
+                        return message
+                    }
                     color: Chart.colors.ink2
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall

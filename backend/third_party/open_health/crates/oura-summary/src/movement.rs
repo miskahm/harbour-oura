@@ -15,12 +15,19 @@ pub(super) fn step_estimate(met: f64) -> u32 {
 }
 
 #[derive(Default)]
-pub(super) struct Movement(pub(super) BTreeMap<i64, f64>);
+pub(super) struct Movement {
+    pub(super) met: BTreeMap<i64, f64>,
+    pub(super) gait: BTreeMap<i64, u32>,
+}
 impl Movement {
+    pub fn steps(&self, minute: i64, met: f64) -> u32 {
+        self.gait.get(&minute).copied().unwrap_or_else(|| step_estimate(met))
+    }
+
     pub fn record(&mut self, unix: f64, met: f64) {
         if unix.is_finite() && (0.0..=38.2).contains(&met) {
             let minute = (unix / 60.).floor() as i64;
-            self.0
+            self.met
                 .entry(minute)
                 .and_modify(|x| *x = x.max(met))
                 .or_insert(met);
@@ -31,7 +38,7 @@ impl Movement {
     // starts of existing ten-minute candidates so old reviews still apply.
     fn bouts(&self) -> Vec<(i64, i64, i64)> {
         let mut runs: Vec<(i64, i64)> = Vec::new();
-        for (&minute, &met) in &self.0 {
+        for (&minute, &met) in &self.met {
             if met < 3. {
                 continue;
             }
@@ -51,7 +58,7 @@ impl Movement {
                     && (3..10).contains(&(last - next))
                     && end - start >= 3
                     && last - start >= 11
-                    && self.0.get(&end).is_some_and(|&m| m > 1.5)
+                    && self.met.get(&end).is_some_and(|&m| m > 1.5)
                 {
                     bouts.push((start, last, last - start - 1));
                     runs.next();
@@ -77,13 +84,13 @@ impl Movement {
             // ages out. A ride crossing midnight debits each day separately.
             let mut kcal = 0.;
             let mut sum = 0.;
-            for (&minute, &met) in self.0.range(start..end) {
+            for (&minute, &met) in self.met.range(start..end) {
                 let day = ymd_label((minute * 60) as f64, tz);
                 *windows
                     .entry(day)
                     .or_default()
                     .entry(id.clone())
-                    .or_default() += step_estimate(met);
+                    .or_default() += self.steps(minute, met);
                 kcal += (met - 1.) * weight / 60.;
                 sum += met;
             }
@@ -115,7 +122,7 @@ impl Movement {
         let mut seconds = 0;
         let mut kcal = 0.;
         for (&minute, &met) in self
-            .0
+            .met
             .range(start.div_euclid(60)..=(end - 1).div_euclid(60))
         {
             if met < 0.5 {
@@ -135,6 +142,19 @@ impl Movement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_replaces_covered_minutes_including_zero_and_corrections() {
+        let mut m = Movement::default();
+        for i in 0..10 { m.record((i * 60) as f64, 4.); }
+        m.gait.insert(1, 0);
+        m.gait.insert(2, 37);
+        let (_, windows) = m.report(0., &[], &BTreeSet::new(), 0., 60.);
+        assert_eq!(windows["1970-01-01"]["0"], 8 * 105 + 37);
+        assert_eq!(m.steps(1, 5.), 0);
+        assert_eq!(m.steps(2, 5.), 37);
+        assert_eq!(m.steps(3, 5.), 105);
+    }
+
     #[test]
     fn threshold_gaps_replay_midnight_and_overlap() {
         let mut m = Movement::default();

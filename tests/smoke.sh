@@ -177,6 +177,7 @@ with sqlite3.connect(root / "oura.db") as db:
 single = recalculate()["activity_daily"]
 assert len(single) == 1
 day = next(iter(single.values()))
+assert day["step_source"] == "intensity" and day["gait_minutes"] == 0 and day["gait_through"] is None
 assert day["steps"] == 105 and day["distance_m"] == 80 and day["movement_through"] == "23:59", day
 with sqlite3.connect(root / "oura.db") as db:
     db.executemany("UPDATE events SET decoded_json=? WHERE id=?", [(raw,i) for i,raw in packets])
