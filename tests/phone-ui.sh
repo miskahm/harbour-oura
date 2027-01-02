@@ -38,7 +38,7 @@ runtime=/run/user/$(id -u defaultuser)
 run_ui_test env QA_UI_BUS="unix:path=$runtime/dbus/user_bus_socket" \
     dbus-run-session -- python3 -B forget.py --phone
 # Expose the real action to the fake controller in this private mount only.
-sed -i '/id: root$/a\    property alias pulse: pulseAction' qml/cover/CoverPage.qml
+sed -i '/id: root$/a\    property alias pulse: pulseAction; property alias syncButton: syncAction' qml/cover/CoverPage.qml
 sed 's|\.\./qml/||g' CoverStates.qml >qml/CoverStates.qml
 sed '/id: window$/a\    CoverStates { visible: false }' qa-main.qml >qml/harbour-oura.qml
 run_ui_test bash -s <<'USER'
@@ -58,12 +58,13 @@ for demo in true false; do
     done
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
-    grep -E '^W |^C |^F |CoverStates|QA (GESTURES_OK|FEATURES_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -40
+    grep -E '^W |^C |^F |CoverStates failures|QA (GESTURES_OK|FEATURES_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -40
     grep -q 'QA ALL_DONE' "$log" || { grep "QA " "$log" | tail -12 | cut -c1-180; exit 1; }
     grep -q "SUMMARY overflows=0 truncatedButtons=0 badTexts=0 demoMode=$demo" "$log"
     if grep -Eq '^[WCF] |QA (.*ERROR|.*TIMEOUT|.*FAILED|PAGE_NOT_ACTIVE|TICK_BUDGET_EXCEEDED)' "$log"; then exit 1; fi
     grep -q 'CoverStates failures=0' "$log"
     grep -q 'CoverStates icon ready' "$log"
+    grep -q 'CoverStates sync icon ready' "$log"
     grep -q 'QA FEATURES_OK' "$log"
     grep -q "QA FORGET_WARNING_OK" "$log"
     for page in MenuPage.qml TrendsPage.qml TagsPage.qml HistoryPage.qml RingPage.qml SettingsPage.qml FeaturesPage.qml SyncPage.qml; do

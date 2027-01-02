@@ -111,21 +111,31 @@ CoverBackground {
     }
     property bool summaryEmpty: availableSlides.length === 0
 
-    property string statusText: {
-        if (controller.busy) {
-            return controller.busyText.length > 0 ? controller.busyText : qsTr("Working\u2026")
-        }
-        if (controller.demoMode) {
-            return qsTr("Demo")
-        }
+    readonly property bool paired: !controller.demoMode && controller.hasKey && controller.ringAddress.length > 0
+    readonly property bool canSync: paired && !controller.busy && !controller.syncing
+                                    && !controller.liveActive && !controller.workoutActive
+    property string syncResult: ""
+    Timer { id: syncNotice; interval: 5000; onTriggered: root.syncResult = "" }
+
+    function clearSyncNotice() {
+        syncNotice.stop()
+        syncResult = ""
+    }
+    onPairedChanged: if (!paired) clearSyncNotice()
+
+    readonly property string statusText: {
+        if (controller.demoMode) return qsTr("Demo")
+        if (controller.syncing) return qsTr("Syncing…")
+        if (controller.workoutActive) return qsTr("Workout HR")
+        if (controller.liveActive) return hasLive ? qsTr("Live HR") : qsTr("Measuring…")
+        if (syncResult.length) return syncResult
+        if (controller.busy) return controller.busyText || qsTr("Working…")
         return ""
     }
-
-    property color statusColor: controller.busy ? Theme.highlightColor
-                               : controller.demoMode ? Theme.secondaryHighlightColor
-                               : Chart.colors.muted
-
-    property bool canSync: !controller.busy && !controller.liveActive && !controller.workoutActive && !controller.demoMode && controller.ringAddress.length > 0 && controller.hasKey
+    readonly property color statusColor: syncResult.length && !controller.busy
+                                         ? (syncSuccess ? Chart.colors.good : Chart.colors.bad)
+                                         : Theme.highlightColor
+    property bool syncSuccess: false
 
     // --- helpers ------------------------------------------------------------
 
@@ -286,10 +296,11 @@ CoverBackground {
                 right: parent.right
                 rightMargin: Theme.paddingLarge
             }
-            height: Math.max(brandLabel.implicitHeight, statusLabel.implicitHeight)
+            height: brandLabel.implicitHeight
 
             Label {
                 id: brandLabel
+                visible: !statusLabel.visible
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Oura")
@@ -306,7 +317,7 @@ CoverBackground {
                     verticalCenter: parent.verticalCenter
                 }
                 spacing: Theme.paddingSmall / 2
-                visible: !root.summaryEmpty
+                visible: !root.summaryEmpty && !statusLabel.visible
 
                 Repeater {
                     model: root.availableSlides
@@ -370,18 +381,14 @@ CoverBackground {
                 anchors.right: charge.visible ? charge.left : parent.right
                 anchors.rightMargin: charge.visible ? Theme.paddingSmall : 0
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, Math.min(implicitWidth,
-                    parent.width - brandLabel.width - (charge.visible ? charge.width + Theme.paddingSmall : 0)
-                    - (slideDots.visible ? slideDots.width + Theme.paddingSmall : 0)
-                    - Theme.paddingSmall))
+                anchors.left: parent.left
                 visible: root.statusText.length > 0
-                text: charge.visible && controller.busy ? "…" : root.statusText
+                text: root.statusText
                 color: root.statusColor
-                font.pixelSize: Theme.fontSizeTiny
+                font.pixelSize: Theme.fontSizeSmall
+                minimumPixelSize: Math.round(Theme.fontSizeTiny * 0.8)
+                fontSizeMode: Text.HorizontalFit
                 font.bold: true
-                font.letterSpacing: 1.0
-                font.capitalization: Font.AllUppercase
-                horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
             }
         }
@@ -414,11 +421,9 @@ CoverBackground {
             Label {
                 anchors.centerIn: parent
                 width: parent.width
-                visible: root.summaryEmpty
+                visible: root.summaryEmpty && !controller.busy
                 horizontalAlignment: Text.AlignHCenter
-                text: controller.busy
-                      ? (controller.busyText.length > 0 ? controller.busyText : qsTr("Working\u2026"))
-                      : root.digestText.length > 0 ? root.digestText
+                text: root.digestText.length > 0 ? root.digestText
                       : root.canSync ? qsTr("Ring paired\nTap sync to update") : qsTr("No data\nOpen app to sync")
                 color: controller.busy ? Chart.colors.ink : Chart.colors.muted
                 font.pixelSize: Theme.fontSizeSmall
@@ -644,8 +649,8 @@ CoverBackground {
 
                 Label {
                     width: parent.width
-                    visible: feedback.running || (controller.liveActive && !root.hasLive)
-                    text: !feedback.running ? qsTr("Measuring…")
+                    visible: feedback.running || (controller.liveActive && !root.hasLive && !controller.workoutActive)
+                    text: !feedback.running ? qsTr("Hold still")
                           : root.lastPulse > 0 ? qsTr("Just now") : qsTr("No reading")
                     color: Chart.colors.muted
                     font.pixelSize: Theme.fontSizeSmall
@@ -716,6 +721,17 @@ CoverBackground {
 
     Connections {
         target: root.controller
+        onSyncingChanged: if (root.controller.syncing) root.clearSyncNotice()
+        onSyncFinished: {
+            if (!root.paired) return
+            root.syncSuccess = success
+            root.syncResult = success ? qsTr("Sync complete") : qsTr("Sync failed")
+            if (!root.controller.busy) syncNotice.restart()
+        }
+        onBusyChanged: {
+            // Summary and chart refreshes can keep the helper busy after a sync.
+            if (!root.controller.busy && root.syncResult.length) syncNotice.restart()
+        }
         onDemoModeChanged: root.clearCheck()
         onRingAddressChanged: root.clearCheck()
         onHasKeyChanged: root.clearCheck()
@@ -725,6 +741,7 @@ CoverBackground {
         }
         onLiveActiveChanged: {
             if (root.controller.liveActive) {
+                root.clearSyncNotice()
                 feedback.stop()
             } else if (root.coverCheck) {
                 root.coverCheck = false
@@ -746,7 +763,7 @@ CoverBackground {
     }
 
     CoverActionList {
-        enabled: root.status === Cover.Active && !root.canSync
+        enabled: root.status === Cover.Active && !root.paired
         iconBackground: true
 
         CoverAction {
@@ -761,7 +778,7 @@ CoverBackground {
     }
 
     CoverActionList {
-        enabled: root.status === Cover.Active && root.canSync
+        enabled: root.status === Cover.Active && root.paired
         iconBackground: true
 
         CoverAction {
@@ -776,12 +793,13 @@ CoverBackground {
 
         CoverAction {
             id: pulseAction
-            iconSource: Qt.resolvedUrl("heart.svg")
+            iconSource: Qt.resolvedUrl(root.canSync ? "heart.svg" : "heart-dim.svg")
             onTriggered: root.measure()
         }
 
         CoverAction {
-            iconSource: "image://theme/icon-cover-sync"
+            id: syncAction
+            iconSource: Qt.resolvedUrl(root.canSync ? "sync.svg" : "sync-dim.svg")
             onTriggered: if (root.canSync) root.controller.syncNow()
         }
     }

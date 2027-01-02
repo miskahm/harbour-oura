@@ -23,6 +23,7 @@ class QJsonObject;
 class OuraController : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool syncing READ syncing NOTIFY syncingChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString busyText READ busyText NOTIFY busyTextChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
@@ -55,6 +56,7 @@ public:
     explicit OuraController(QObject *parent = nullptr);
     ~OuraController() override;
 
+    bool syncing() const { return m_syncing; }
     bool busy() const { return m_busy; }
     QString busyText() const { return m_busyText; }
     QString errorText() const { return m_errorText; }
@@ -127,6 +129,8 @@ public slots:
 signals:
     void setupRequested();
     void featuresRead(const QVariantMap &modes);
+    void syncingChanged();
+    void syncFinished(bool success);
     void busyChanged();
     void busyTextChanged();
     void errorTextChanged();
@@ -197,6 +201,7 @@ private:
     void setLiveIbiMs(int ibiMs);
 
     // Simple message state
+    bool m_syncing = false;
     bool m_busy = false;
     QString m_busyText;
     QString m_errorText;

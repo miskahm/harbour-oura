@@ -12,6 +12,9 @@ Item {
     property bool workoutActive: false
     property bool liveActive: false
     property int liveBpm: 0
+    property bool syncing: false
+    property int syncCalls: 0
+    signal syncFinished(bool success)
     property bool busy: false
     property string busyText: ""
     property int stepGoal: 10000
@@ -26,7 +29,12 @@ Item {
     property double lastSync: 0
     property int maxHeartRate: 0
     function startLiveHr(seconds) { liveBpm = 0; liveActive = seconds === 30 }
-    function syncNow() { busy = true }
+    function syncNow() { syncCalls++; syncing = true; busy = true }
+    function finishSync(ok) { syncing = false; syncFinished(ok); busy = false }
+    function tapSync() {
+        if (card.syncButton) card.syncButton.triggered()
+        else if (card.canSync) syncNow()
+    }
     property int failures: 0
 
     CoverPage { id: card; controller: fake; anchors.fill: parent }
@@ -41,6 +49,19 @@ Item {
     Image {
         source: card.pulse ? card.pulse.iconSource : Qt.resolvedUrl("../qml/cover/heart.svg")
         onStatusChanged: if (status === Image.Ready) console.log("CoverStates icon ready")
+    }
+
+    Image {
+        source: card.syncButton ? card.syncButton.iconSource : Qt.resolvedUrl("../qml/cover/sync.svg")
+        onStatusChanged: if (status === Image.Ready) console.log("CoverStates sync icon ready")
+    }
+    Timer {
+        id: checkExpiry
+        interval: 5500
+        onTriggered: {
+            check(card.statusText === "" && card.canSync, "sync feedback expires")
+            console.log("CoverStates failures=" + failures)
+        }
     }
 
     StepGoalRing { id: ring; width: 300; paused: fake.restMode; goal: fake.stepGoal }
@@ -100,8 +121,23 @@ Item {
         ringAddress = "demo"
         hasKey = true
         check(card.canSync && !card.showBattery, "paired without reading")
-        card.advanceManually(1)
+        tapSync()
+        check(card.paired && !card.canSync && card.statusText === "Syncing…", "paired while syncing")
+        if (card.pulse && card.syncButton) {
+            check(String(card.pulse.iconSource).indexOf("heart-dim.svg") >= 0, "dim heart")
+            check(String(card.syncButton.iconSource).indexOf("sync-dim.svg") >= 0, "dim sync")
+        }
+        tapSync()
         tapHeart()
+        check(syncCalls === 1 && !liveActive, "ignore duplicate commands")
+        card.advanceManually(1)
+        check(card.slide === 3 && !rotateCover, "navigate while syncing without enabling rotation")
+        finishSync(false)
+        check(card.canSync && card.statusText === "Sync failed", "failure feedback")
+        tapHeart()
+        check(card.statusText === "Measuring…" && card.paired, "measuring replaces failure")
+        tapSync()
+        check(syncCalls === 1, "reject sync while measuring")
         check(liveActive && card.slide === 3 && !card.canSync, "cover measurement")
         liveActive = false
         check(card.heartValue() === "—" && card.lastPulse === 0, "no cached result on failure")
@@ -129,6 +165,10 @@ Item {
         check(!card.canSync, "busy")
         tapHeart()
         check(!liveActive, "ignore busy tap")
-        console.log("CoverStates failures=" + failures)
+        busy = false
+        tapSync()
+        finishSync(true)
+        check(card.statusText === "Sync complete" && card.canSync, "success feedback")
+        checkExpiry.start()
     }
 }

@@ -951,10 +951,12 @@ void OuraController::syncNow()
     setErrorText(QString());
     if (m_ringAddress.isEmpty()) {
         setErrorText(QStringLiteral("Scan and pair your ring first"));
+        emit syncFinished(false);
         return;
     }
     if (!keyFileUsable()) {
         setErrorText(QStringLiteral("Import or create a ring key first"));
+        emit syncFinished(false);
         return;
     }
 
@@ -963,6 +965,8 @@ void OuraController::syncNow()
 
 void OuraController::startSync(bool automatic)
 {
+    m_syncing = true;
+    emit syncingChanged();
     m_lastAttempt = QDateTime::currentMSecsSinceEpoch();
     HelperTask task;
     task.busyText = QStringLiteral("Syncing...");
@@ -972,6 +976,9 @@ void OuraController::startSync(bool automatic)
               << QStringLiteral("--db") << dbPath()
               << QStringLiteral("--timeout") << QStringLiteral("20");
     task.onResult = [this, automatic](bool ok, const QJsonObject &data, const QString &error) {
+        m_syncing = false;
+        emit syncingChanged();
+        emit syncFinished(ok);
         if (!ok) {
             if (automatic) {
                 if (!m_demoMode) setInfoText(tr("Automatic sync failed. Choose Sync now to retry."));

@@ -6,6 +6,10 @@ Sync your [Oura Ring](https://ouraring.com/) directly over Bluetooth LE and view
 
 Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RPM on its own or add Routes for workout tracking.
 
+## What's in 0.7.2
+
+- **Fixed cover buttons.** Paired covers keep Previous, Next, Heart and Sync in that order. Heart and Sync dim while unavailable. The header shows measurement and sync progress, then reports sync success or failure for five seconds.
+
 ## What's in 0.7.1
 
 - **Home screen cover.** Both arrows remain available. The heart replaces the old star and the card shows progress and the result of a live check.
@@ -53,7 +57,7 @@ Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Sele
 - **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
 - **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
 - **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
-- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart starts a 30-second check after connecting. The last sample or “No reading” stays visible for 15 seconds. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
+- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart starts a 30-second check after connecting. The last sample or “No reading” stays visible for 15 seconds. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Tap the rightmost button to sync. It leaves the rotation setting unchanged.
 ## How it works
 
 The RPM installs one executable, `/usr/bin/harbour-oura`. It contains the Silica interface, the C++ controller and the statically linked Rust backend.
@@ -186,7 +190,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.7.1-1.aarch64.rpm
+rpm_file=harbour-oura-0.7.2-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
