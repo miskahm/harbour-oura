@@ -8,7 +8,13 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
-## What's in 0.9.0 (candidate)
+## What's in 0.10.0 (candidate)
+
+- **Workout heart rate.** Today shows average and peak BPM, sample count and signal coverage for recent Routes recordings. Set **Settings → Max heart rate** to see your live zone and time in six zones. See [workout coverage](HEART_RATE.md#workout-recordings-and-zones) for the calculation.
+- **Workout priority.** Starting a Routes workout during a live spot check now ends the spot check and requests the workout stream after disconnection.
+- **Activity labels.** Choose walking, running, cycling, strength training or other when confirming detected movement. You can change the label in **Show reviewed**. Leaving it unspecified is fine.
+
+## What's in 0.9.0
 
 - **Experimental Readiness.** Today shows a local 0–100 estimate with recovery, sleep and body balance. Tap **Show contributors** to see how much data is available and browse previous nights. Missing measurements carry no weight.
 - **Detected movement.** Review sustained moderate or vigorous activity after sync. Confirm, dismiss or undo a suggestion. The app checks recorded workout HR for overlap and keeps existing activity totals separate.
@@ -258,7 +264,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.9.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.10.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

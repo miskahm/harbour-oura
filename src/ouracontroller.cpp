@@ -271,7 +271,7 @@ bool OuraController::saveSettings()
 bool OuraController::reviewActivity(const QString &id, const QString &decision)
 {
     if (!QRegExp("[0-9]{10}").exactMatch(id)
-            || (decision != "confirmed" && decision != "dismissed" && !decision.isEmpty())
+            || (!decision.isEmpty() && !QRegExp("confirmed(:(walk|run|cycle|strength|other))?|dismissed").exactMatch(decision))
             || (!m_demoMode && !m_hasKey)) return false;
     auto &reviews = m_demoMode ? m_demoReviews : m_activityReviews;
     const auto previous = reviews;
@@ -1217,7 +1217,9 @@ void OuraController::setWorkoutActive(bool active)
     emit workoutActiveChanged();
     if (active) {
         m_retry.start();
-        tryWorkout();
+        // Let the spot-check helper disconnect before acquiring the workout stream.
+        if (m_liveActive && !m_workoutStream) endStream();
+        else tryWorkout();
     } else {
         m_retry.stop();
         if (m_workoutStream) endStream();
@@ -1275,11 +1277,17 @@ void OuraController::startLiveHr(int seconds)
                     m_forceStop.stop();
                     m_watchdog.stop();
                     m_stale.stop();
+                    const bool takeOver = !m_workoutStream && m_workoutActive;
                     const bool refresh = m_workoutStream && !m_workoutActive && !m_demoMode;
                     m_workoutStream = false;
                     setLiveActive(false);
                     m_liveBuffer.clear();
-                    if (refresh && QFile::exists(dbPath())) runHourlyTask();
+                    if (takeOver) QTimer::singleShot(0, this, &OuraController::tryWorkout);
+                    if (refresh && QFile::exists(dbPath())) {
+                        runHourlyTask();
+                        // Recheck suggestions against newly saved workout minutes.
+                        runSummaryTask();
+                    }
                     if (status == QProcess::CrashExit) {
                         qWarning() << "live-hr crashed, exit code" << exitCode;
                     }

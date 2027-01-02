@@ -485,6 +485,37 @@ impl Store {
         Ok(())
     }
 
+    /// Visit saved workout samples in recording order. Explicit stream starts
+    /// separate short pauses. A device change always starts a new recording.
+    pub fn visit_workout_history(&self, mut visit: impl FnMut(i64, f64, bool)) -> Result<()> {
+        let mut stmt = self.conn.prepare(
+            "SELECT serial, captured_unix, value, kind='workout_start' FROM readings
+             WHERE kind='workout_start' OR (kind='heart_rate_workout' AND unit='bpm')
+             ORDER BY id",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut serial = Vec::new();
+        let mut start = true;
+        while let Some(row) = rows.next()? {
+            if row.get::<_, bool>(3)? {
+                start = true;
+                continue;
+            }
+            let rusqlite::types::ValueRef::Text(device) = row.get_ref(0)? else {
+                start = true;
+                continue;
+            };
+            if serial != device {
+                serial.clear();
+                serial.extend_from_slice(device);
+                start = true;
+            }
+            visit(row.get(1)?, row.get(2)?, start);
+            start = false;
+        }
+        Ok(())
+    }
+
     /// Convenience: store a battery reading.
     pub fn insert_battery(&self, serial: &str, battery: &Battery) -> Result<()> {
         self.insert_reading(serial, "battery_percent", battery.percent as f64, "%")

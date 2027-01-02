@@ -342,6 +342,18 @@ fn main() -> Result<()> {
             latest_hr_unix = latest_hr_unix.max(at);
         }
     }
+    // A separate synthetic Routes recording with a 20-second signal gap.
+    let workout_start = ANCHOR_UNIX + 10 * 86_400 + 7 * 3600;
+    for i in 0..=120 {
+        if (51..54).contains(&i) { continue; }
+        let bpm = 84 + 18 * (i / 20).min(5);
+        conn.execute(
+            "INSERT INTO readings(serial, kind, value, unit, captured_unix)
+             VALUES (?1, 'heart_rate_workout', ?2, 'bpm', ?3)",
+            params![SERIAL, bpm, workout_start + i * 5],
+        )?;
+    }
+
     // Latest cached HR reading.
     let latest_at = ANCHOR_UNIX + 10 * 86_400 + 10 * 3600; // 2026-12-24 10:00 UTC (12:00 local)
     insert_event(

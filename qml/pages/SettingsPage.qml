@@ -179,7 +179,7 @@ Page {
 
             Label {
                 width: parent.width
-                text: qsTr("Optional. Show live heart rate as a percentage of your maximum. Clear the field and tap Reset to remove it.")
+                text: qsTr("Optional. Show your live zone and time in six zones for recorded workouts. Clear the field and tap Reset to remove it.")
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
                 wrapMode: Text.Wrap

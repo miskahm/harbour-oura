@@ -185,8 +185,13 @@ pub fn hr_bins(
 
     // Live exercise samples use the phone clock. Keep them out of the
     // synchronized latest value and the nightly HR/HRV calculations.
-    store.visit_workout_readings(|unix, bpm| {
+    let mut recordings = crate::workout::Recordings::default();
+    store.visit_workout_history(|unix, bpm, start| {
+        if start {
+            recordings.split();
+        }
         if (MIN_BPM..=MAX_BPM).contains(&bpm) {
+            recordings.push(unix, bpm.round() as u16);
             bins.entry(bucket_start(unix as f64, tz, span)).or_default().add(bpm);
         }
     })?;
@@ -223,6 +228,7 @@ pub fn hr_bins(
         "tz_offset": tz,
         "minutes": minutes,
         "bins": out,
+        "workouts": recordings.finish(tz, bins.keys().next().copied()),
         "latest": latest.map(|(at, bpm)| json!({ "bpm": bpm, "unix": at.round() as i64 })),
     }))
 }
@@ -333,8 +339,36 @@ mod tests {
         store.insert_reading("test", "heart_rate_live", 72.0, "bpm").unwrap();
         drop(store);
         let result = hourly_hr(&db, 0, 1).unwrap();
+        assert_eq!(result["workouts"][0]["samples"], 1);
+        assert_eq!(result["workouts"][0]["elapsed_s"], 0);
         assert_eq!(result["hours"][0]["median"], 121.0);
         assert_eq!(result["hours"][0]["count"], 1);
+        assert!(result["latest"].is_null());
+        std::fs::remove_file(db).unwrap();
+    }
+
+    #[test]
+    fn separate_recordings_for_marker_and_device_change() {
+        let db = std::env::temp_dir().join(format!("oura-streams-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        let store = Store::open(&db).unwrap();
+        for (serial, kind, value, unit) in [
+            ("A", "heart_rate_workout", 110., "bpm"),
+            ("A", "heart_rate_live", 85., "bpm"),
+            ("A", "workout_start", 1., "stream"),
+            ("A", "heart_rate_workout", 123., "bpm"),
+            ("A", "heart_rate_workout", 125., "bpm"),
+            ("B", "heart_rate_workout", 140., "bpm"),
+        ] {
+            store.insert_reading(serial, kind, value, unit).unwrap();
+        }
+        drop(store);
+        let result = hourly_hr(&db, 0, 1).unwrap();
+        let recordings = result["workouts"].as_array().unwrap();
+        assert_eq!(recordings.len(), 3);
+        assert_eq!(recordings[0]["peak"], 140);
+        assert_eq!(recordings[1]["avg"], 124.);
+        assert_eq!(recordings[2]["samples"], 1);
         assert!(result["latest"].is_null());
         std::fs::remove_file(db).unwrap();
     }

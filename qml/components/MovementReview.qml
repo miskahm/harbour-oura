@@ -15,6 +15,11 @@ Card {
     onEntriesChanged: position = Math.min(position, Math.max(0, entries.length - 1))
     readonly property var current: entries[position] || ({})
     readonly property string decision: oura.activityReviews[current.id] || ""
+    readonly property var labels: ["confirmed", "confirmed:walk", "confirmed:run", "confirmed:cycle", "confirmed:strength", "confirmed:other"]
+    readonly property var names: [qsTr("Unspecified"), qsTr("Walking"), qsTr("Running"), qsTr("Cycling"), qsTr("Strength training"), qsTr("Other")]
+    readonly property int savedLabel: Math.max(0, labels.indexOf(decision))
+    onCurrentChanged: if (sport) sport.currentIndex = savedLabel
+    onSavedLabelChanged: if (sport) sport.currentIndex = savedLabel
     visible: sessions.length > 0
     SectionTitle { text: qsTr("Detected movement") }
     Label {
@@ -39,7 +44,7 @@ Card {
         Label {
             width: parent.width
             text: (card.current.vigorous ? qsTr("Vigorous movement") : qsTr("Moderate movement"))
-                  + (card.decision === "confirmed" ? qsTr(" · confirmed") : card.decision === "dismissed" ? qsTr(" · dismissed") : "")
+                  + (card.decision.indexOf("confirmed") === 0 ? qsTr(" · confirmed") : card.decision === "dismissed" ? qsTr(" · dismissed") : "")
             color: Chart.colors.ink
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
@@ -51,6 +56,25 @@ Card {
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }
+        ComboBox {
+            id: sport
+            objectName: "movementSport"
+            width: parent.width
+            visible: card.decision !== "dismissed"
+            label: qsTr("Activity")
+            menu: ContextMenu {
+                Repeater {
+                    model: card.names
+                    MenuItem { text: modelData }
+                }
+            }
+        }
+        Button {
+            width: parent.width
+            visible: card.reviewed && card.decision !== "dismissed" && sport.currentIndex !== card.savedLabel
+            text: qsTr("Save activity")
+            onClicked: oura.reviewActivity(card.current.id, card.labels[sport.currentIndex])
+        }
         Row {
             visible: !card.reviewed
             width: parent.width
@@ -58,7 +82,7 @@ Card {
             Button {
                 width: (parent.width - parent.spacing) / 2
                 text: qsTr("Confirm")
-                onClicked: oura.reviewActivity(card.current.id, "confirmed")
+                onClicked: oura.reviewActivity(card.current.id, card.labels[sport.currentIndex] || "confirmed")
             }
             Button {
                 width: (parent.width - parent.spacing) / 2

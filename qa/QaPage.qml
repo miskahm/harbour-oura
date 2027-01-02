@@ -283,6 +283,8 @@ Page {
         if (dashboardStep === 0 && insightStep < 4 && oura.activityReviews !== undefined) {
             var readiness = findNamed(p, "readinessCard")
             var motion = findNamed(p, "movementReview")
+            var workout = findNamed(p, "workoutCard")
+            var sport = findNamed(p, "movementSport")
             if (!readiness || !motion || !motion.visible || !readiness.visible) {
                 log("INSIGHTS_ERROR missing cards")
                 insightStep = 4
@@ -291,13 +293,28 @@ Page {
             if (insightStep === 0) {
                 readiness.expanded = true
                 readiness.position = 1
-                oura.reviewActivity(motion.current.id, "confirmed")
+                if (workout && sport) {
+                    oura.setMaxHeartRate(180)
+                    workout.expanded = true
+                    sport.currentIndex = 2
+                    oura.reviewActivity(motion.current.id, motion.labels[sport.currentIndex])
+                } else {
+                    oura.reviewActivity(motion.current.id, "confirmed")
+                }
                 motion.reviewed = true
             } else if (insightStep === 1) {
                 inspectRoot("PAGE Contributor history", p)
                 if (readiness.night.wake_ymd !== p.nights[1].wake_ymd ||
                         textLog.join(" ").indexOf("HRV balance") < 0 ||
-                        motion.decision !== "confirmed") log("INSIGHTS_ERROR contributors or confirmation")
+                        motion.decision !== (sport ? "confirmed:run" : "confirmed")) log("INSIGHTS_ERROR contributors or confirmation")
+                if (workout && sport) {
+                    if (textLog.join(" ").indexOf("Zone 5") < 0 || !workout.visible ||
+                            workout.recording.covered_s !== 580 || workout.zones[5] !== 100 ||
+                            sport.currentIndex !== 2) log("WORKOUT_ERROR coverage, zone or sport")
+                    else log("WORKOUT_OK")
+                    workout.expanded = false
+                    oura.setMaxHeartRate(0)
+                }
                 oura.reviewActivity(motion.current.id, "dismissed")
             } else if (insightStep === 2) {
                 if (motion.decision !== "dismissed") log("INSIGHTS_ERROR dismissal")

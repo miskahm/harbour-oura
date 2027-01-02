@@ -15,6 +15,7 @@
 pub mod hourly_hr;
 mod nightly;
 mod movement;
+mod workout;
 mod readiness;
 pub mod research_export;
 pub mod ring_time;

@@ -12,7 +12,7 @@ Oura's [automatic activity detection guide](https://support.ouraring.com/hc/en-u
 
 Open **Readiness → Show contributors** to inspect the points behind each group. **Earlier** and **Later** browse scored nights by wake date. Check that date after a missed sync. Dashes indicate missing inputs or an unfinished baseline. A preliminary score can change as new contributors become available.
 
-Under **Detected movement**, review the date, estimated start time, duration and intensity of each suggestion. Use **Confirm** or **Dismiss**, then **Show reviewed** to inspect or undo decisions. **Next** cycles through the list. A review labels an existing stretch of recorded movement. It never writes a second workout, adds calories, changes Readiness or starts live HR.
+Under **Detected movement**, review the date, estimated start time, duration and intensity of each suggestion. Select an optional activity label before confirming. The options are walking, running, cycling, strength training, other and unspecified. The label is your own classification. Use **Confirm** or **Dismiss**, then **Show reviewed** to inspect or undo decisions. Change a confirmed label and tap **Save activity** to correct it. **Next** cycles through the list. A review labels an existing stretch of recorded movement. It never writes a second workout, adds calories, changes Readiness or starts live HR.
 
 ## Scoring rules in version 1
 

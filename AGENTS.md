@@ -1,5 +1,9 @@
 # Oura for Sailfish OS
 
+## Feature research
+
+- Before planning or implementing each Oura feature or version, open [Oura Member Care → App Features](https://support.ouraring.com/hc/en-us/sections/4415723869331-App-Features) and read the relevant current articles. Check update dates, generation limits, prerequisites, timing and missing-data behavior. Link the articles in the feature documentation and distinguish documented Oura behavior from local choices and unverified assumptions. If the pages are unavailable, record that limitation and avoid claims of parity.
+
 ## Where to start
 
 - Read README.md for the current user workflow. For sensor changes, read HEART_RATE.md and any relevant local notes in LOCAL_FINDINGS.md if present. Keep local observations private.
@@ -23,6 +27,7 @@ Run the checks relevant to the change from the project root.
 python3 -B -m unittest discover -s tests
 node tests/features.cjs
 node tests/trends.cjs
+node tests/workout.cjs
 tests/smoke.sh
 ```
 

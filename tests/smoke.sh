@@ -102,6 +102,10 @@ assert summary["device"]["serial"] == "DEMO0001"
 assert summary["symptoms"]["available"] is True
 assert len(hourly["hours"]) > 0
 assert hourly["latest"] is not None
+w = hourly["workouts"][0]
+assert (w["avg"], w["peak"], w["samples"]) == (130, 174, 118)
+assert sum(w["seconds_by_bpm"].values()) == w["covered_s"] == 580
+assert w["elapsed_s"] == 600
 assert n["readiness"]["preliminary"] and 0 <= n["readiness"]["score"] <= 100
 assert "hrv" not in n["readiness"]["parts"]
 latest = summary["activity_suggestions"][0]

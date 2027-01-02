@@ -38,6 +38,11 @@ for night in summary["nights"]:
 assert any(day["steps"] > 0 for day in summary["activity_daily"].values())
 assert hourly["hours"] and hourly["latest"] is not None
 if sys.argv[2]:
+    if "workouts" in hourly:
+        recording = hourly["workouts"][0]
+        assert recording["covered_s"] == 580 and recording["elapsed_s"] == 600
+        assert recording["peak"] == 174 and recording["samples"] == 118
+        print("Workout HR coverage and gaps passed")
     if "activity_suggestions" in summary:
         latest = summary["activity_suggestions"][0]
         assert (latest["start"], latest["duration_min"]) == ("17:30", 30)

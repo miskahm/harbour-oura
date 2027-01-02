@@ -12,6 +12,25 @@
 
 [Official RHR reporting](https://support.ouraring.com/hc/en-us/articles/360025588793-Resting-Heart-Rate) describes ten-minute values. That alone cannot establish the ring packet cadence. The Sailfish [Vitals baseline](backend/third_party/open_health/crates/oura-summary/src/lib.rs) uses an exponential moving average of prior available values. The [sleep score](backend/third_party/open_health/crates/oura-summary/src/sleep_score.rs) separately compares RHR with the mean and spread of at least three earlier main sleep windows of three hours or longer. Neither implementation establishes equivalence to Oura Readiness.
 
+## Workout recordings and zones
+
+[Oura's Activity Heart Rate guide](https://support.ouraring.com/hc/en-us/articles/6321008135699-Activity-Heart-Rate) describes six zones and a default maximum based on age. Sailfish uses the six percentage bands. It requires a maximum entered in Settings and never infers one from the heart profile. Clear the maximum to hide zone information. Changing the maximum recalculates past zone times immediately.
+
+| Zone | Percentage of the configured maximum |
+| --- | --- |
+| 0 | Below 50% |
+| 1 | 50% to below 60% |
+| 2 | 60% to below 70% |
+| 3 | 70% to below 80% |
+| 4 | 80% to below 90% |
+| 5 | 90% or higher, including readings above the configured maximum |
+
+Today shows up to 12 recent recordings within the hourly history period. Each recording covers the time between its first and last accepted readings. Average BPM is the arithmetic mean of the readings and peak BPM is the highest. The app counts each interval of 1–10 seconds toward the zone of the earlier sample. Longer intervals contribute no time. A single reading can show a BPM but cannot establish a duration. For example, a ten-minute span with one 20-second gap and otherwise continuous readings has 9 minutes 40 seconds of coverage.
+
+Workout samples come from the Routes-triggered live stream. The app records a start marker on the first sample of each new stream. A pause, reconnection or hourly stream renewal may therefore produce several recordings for one outing. Device changes, backward timestamps and gaps over 60 seconds also split recordings. Older histories lack start markers, so brief pauses may be grouped together. A stop during a spot check or an empty recording adds no zone time.
+
+[Oura's activity detection](https://support.ouraring.com/hc/en-us/articles/360063022993-Automatic-Activity-Detection) can include HR using its native recording support. The Sailfish [movement detector](READINESS.md#movement-detection-limits) estimates intensity from movement. It never fabricates workout BPM from motion, spot checks or raw beat packets. No new firmware modes are enabled. The Routes session bus contract and manual sharing format are unchanged.
+
 ## Overnight low timing
 
 Vitals uses dated overnight averages from `0x5d`. For sleep windows of at least three hours, it requires at least 75% of the expected five-minute samples and rejects gaps of 30 minutes or more, including either edge. A sliding median uses three consecutive readings spaced five minutes apart with 30 seconds of tolerance. The first lowest median wins, timed at the middle sample. Flat or insufficient traces show no timing. This local heuristic leaves resting heart rate unchanged and does not produce a Readiness score.

@@ -24,7 +24,8 @@ int main(int argc, char **argv)
     if (mode == "--oura-helper") {
         const auto cmd = app.arguments().at(2);
         if (cmd == "workout-hr" || cmd == "live-hr") {
-            puts(R"({"type":"sample","bpm":81,"ibi_ms":733})");
+            puts(cmd == "workout-hr" ? R"({"type":"sample","bpm":81,"ibi_ms":733})"
+                                     : R"({"type":"sample","bpm":72,"ibi_ms":833})");
             fflush(stdout);
             return app.exec();
         }
@@ -78,12 +79,18 @@ int main(int argc, char **argv)
         until([&] { return c.workoutActive() && c.liveActive() && c.liveBpm() == 81; });
         assert(bus.unregisterService(name));
         until([&] { return !c.workoutActive() && !c.liveActive(); });
+        c.startLiveHr(30);
+        until([&] { return c.liveActive() && c.liveBpm() == 72; });
         assert(bus.registerService(name));
         until([&] { return c.workoutActive() && c.liveActive() && c.liveBpm() == 81; });
         c.stopLiveHr();
         until([&] { return !c.liveActive() && !c.workoutActive(); });
         assert(bus.unregisterService(name));
+        assert(c.reviewActivity("1798126200", "confirmed:run"));
+        assert(!c.reviewActivity("1798126200", "confirmed:invalid"));
+        assert(c.activityReviews().value("1798126200").toString() == "confirmed:run");
         c.setDemoMode(true);
+        assert(c.activityReviews().isEmpty());
         assert(bus.registerService(name));
         QCoreApplication::processEvents();
         assert(!c.workoutActive() && !c.liveActive());

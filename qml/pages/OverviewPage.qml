@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import "../components"
 import "../components/Format.js" as Format
 import "../components/Chart.js" as Chart
+import "../components/Workout.js" as Workout
 
 // Main dashboard: latest night, vitals, activity, symptoms.
 // Horizontal paging with independent vertical scrolling on each tab.
@@ -629,6 +630,11 @@ Page {
                 }
             }
 
+            WorkoutCard {
+                width: parent.width
+                recordings: Format.arr(page.hourly.workouts)
+            }
+
             MovementReview {
                 width: parent.width
                 sessions: Format.arr(page.summary.activity_suggestions)
@@ -652,7 +658,11 @@ Page {
                 }
                 Label {
                     visible: oura.liveActive && oura.liveBpm > 0 && oura.maxHeartRate > 0
-                    text: qsTr("%1% of max heart rate").arg(Math.round(100 * oura.liveBpm / Math.max(1, oura.maxHeartRate)))
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: qsTr("%1% of maximum · Zone %2")
+                          .arg(Math.floor(100 * oura.liveBpm / Math.max(1, oura.maxHeartRate)))
+                          .arg(Workout.zone(oura.liveBpm, oura.maxHeartRate))
                     color: Chart.colors.ink2
                     font.pixelSize: Theme.fontSizeSmall
                 }

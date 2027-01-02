@@ -531,6 +531,9 @@ pub async fn live_hr(
                     "ibi_ms": s.ibi_ms,
                 }));
                 if let Some(store) = &store {
+                    if workout && count == 1 {
+                        let _ = store.insert_reading(&serial, "workout_start", 1.0, "stream");
+                    }
                     let _ = store.insert_reading(&serial, kind, s.bpm as f64, "bpm");
                 }
             }, stop)
