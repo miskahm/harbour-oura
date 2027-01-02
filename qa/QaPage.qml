@@ -285,12 +285,17 @@ Page {
             var motion = findNamed(p, "movementReview")
             var workout = findNamed(p, "workoutCard")
             var sport = findNamed(p, "movementSport")
+            var stress = findNamed(p, "stressCard")
             if (!readiness || !motion || !motion.visible || !readiness.visible) {
                 log("INSIGHTS_ERROR missing cards")
                 insightStep = 4
                 return
             }
             if (insightStep === 0) {
+                if (stress) {
+                    stress.expanded = true
+                    stress.selected = 40
+                }
                 readiness.expanded = true
                 readiness.position = 1
                 if (workout && sport) {
@@ -304,6 +309,12 @@ Page {
                 motion.reviewed = true
             } else if (insightStep === 1) {
                 inspectRoot("PAGE Contributor history", p)
+                if (stress) {
+                    if (!stress.visible || !stress.ready || stress.mature || stress.timeline[40] !== 0 ||
+                            textLog.join(" ").indexOf("10:00 · Restored") < 0)
+                        log("STRESS_ERROR timeline or calibration")
+                    stress.position = 5
+                }
                 if (readiness.night.wake_ymd !== p.nights[1].wake_ymd ||
                         textLog.join(" ").indexOf("HRV balance") < 0 ||
                         motion.decision !== (sport ? "confirmed:run" : "confirmed")) log("INSIGHTS_ERROR contributors or confirmation")
@@ -317,6 +328,13 @@ Page {
                 }
                 oura.reviewActivity(motion.current.id, "dismissed")
             } else if (insightStep === 2) {
+                if (stress) {
+                    if (stress.ready || stress.selected !== -1 || stress.day.baseline_days !== 4)
+                        log("STRESS_ERROR day navigation")
+                    stress.position = 0
+                    stress.expanded = false
+                    log("STRESS_OK")
+                }
                 if (motion.decision !== "dismissed") log("INSIGHTS_ERROR dismissal")
                 oura.reviewActivity(motion.current.id, "")
                 readiness.position = 0

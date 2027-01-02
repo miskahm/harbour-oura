@@ -630,6 +630,11 @@ Page {
                 }
             }
 
+            StressCard {
+                width: parent.width
+                report: Format.obj(page.summary.stress)
+            }
+
             WorkoutCard {
                 width: parent.width
                 recordings: Format.arr(page.hourly.workouts)

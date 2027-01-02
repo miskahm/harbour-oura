@@ -364,6 +364,14 @@ impl Store {
             .flatten())
     }
 
+    /// Personal comparisons cannot safely combine different wearers.
+    pub fn single_event_source(&self) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) = 1 FROM (SELECT DISTINCT serial FROM events LIMIT 2)",
+            [], |r| r.get(0),
+        )?)
+    }
+
     /// Device identity + last-sync for display: the most-recently-updated device
     /// row joined with its sync state.
     /// Returns `(serial, hardware_id, firmware, api_version, mac, updated_unix, last_sync_unix, next_cursor)`.

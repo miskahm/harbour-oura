@@ -38,6 +38,12 @@ for night in summary["nights"]:
 assert any(day["steps"] > 0 for day in summary["activity_daily"].values())
 assert hourly["hours"] and hourly["latest"] is not None
 if sys.argv[2]:
+    if "stress" in summary:
+        days = summary["stress"]["days"]
+        assert days[0]["states"] == [1, 1, 1, 1] and days[0]["timeline"].count(None) == 92
+        assert days[0]["resilience"] == {"complete":9, "recent":4}
+        assert days[5]["baseline_days"] == 4 and not any(days[5]["states"])
+        print("Stress calibration and missing coverage passed")
     if "workouts" in hourly:
         recording = hourly["workouts"][0]
         assert recording["covered_s"] == 580 and recording["elapsed_s"] == 600

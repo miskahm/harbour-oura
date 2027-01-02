@@ -25,15 +25,16 @@ cargo run -q -p oura-sailfish-helper --example seed_demo -- "$TMP/oura.db" "$TMP
 
 run_ok() {
     local name="$1"; shift
-    local out
-    out="$("$HELPER" "$@" 2>"$TMP/stderr")" || {
-        echo "FAIL: $name exited non-zero: $out" >&2
+    # A full summary can exceed the kernel's single-argument limit.
+    local out="$TMP/$name.json"
+    "$HELPER" "$@" >"$out" 2>"$TMP/stderr" || {
+        echo "FAIL: $name exited non-zero" >&2
         cat "$TMP/stderr" >&2
         exit 1
     }
     python3 - "$name" "$out" <<'PY'
 import json, sys
-name, out = sys.argv[1], sys.argv[2]
+name, out = sys.argv[1], open(sys.argv[2]).read()
 try:
     doc = json.loads(out)
 except Exception as e:
@@ -87,12 +88,15 @@ run_err summary-missing-db "" summary --db "$TMP/does-not-exist.db"
 run_err sync-missing-key "" sync --address aa:bb --key-file "$TMP/no.key" --db "$TMP/x.db"
 
 # Verify the important shape of summary and hourly HR output.
-"$HELPER" summary --db "$TMP/oura.db" --tz-offset 2 > "$TMP/summary.json"
-"$HELPER" hourly-hr --db "$TMP/oura.db" --tz-offset 2 --days 7 > "$TMP/hourly.json"
-python3 - "$TMP/summary.json" "$TMP/hourly.json" "$HELPER" <<'PY'
+python3 - "$TMP/summary.json" "$TMP/hourly-hr.json" "$HELPER" <<'PY'
 import json, sys
 summary = json.load(open(sys.argv[1]))["data"]
 hourly = json.load(open(sys.argv[2]))["data"]
+days = summary["stress"]["days"]
+assert days[0]["states"] == [1,1,1,1] and days[0]["baseline_days"] == 9
+assert days[0]["resilience"] == {"complete":9,"recent":4}
+assert len(days[0]["timeline"]) == 96 and days[0]["timeline"].count(None) == 92
+assert days[5]["states"] == [0,0,0,0]
 assert len(summary["nights"]) == 10, len(summary["nights"])
 n = summary["nights"][0]
 for k in ("ymd", "hrv_ms", "rhr", "deep_pct", "rem_pct", "sleep_score"):
@@ -159,6 +163,35 @@ for prev, new in zip(summary["nights"], mixed):
     if new["spo2_source"] == "firmware":
         assert prev["series_t"]["spo2"] == new["series_t"]["spo2"]
 print("ok   mixed nightly oxygen sources")
+
+# Append the following main sleep. Only the new morning can count pair ten.
+with sqlite3.connect(root / "oura.db") as db:
+    rows = db.execute("""SELECT serial,tag,name,ring_timestamp,body,decoded_json,captured_unix
+        FROM events WHERE tag IN (118,90,93) AND ring_timestamp =
+        (SELECT max(ring_timestamp) FROM events WHERE tag=118) ORDER BY id""").fetchall()
+    for serial, tag, name, stamp, body, payload, captured in rows:
+        if tag == 118:
+            period = json.loads(payload)
+            for key in ("bedtime_start_ds", "bedtime_end_ds"):
+                period[key] += 864000
+            payload = json.dumps(period)
+        db.execute("""INSERT INTO events(serial, tag, name, ring_timestamp, body, decoded_json, captured_unix)
+            VALUES(?,?,?,?,?,?,?)""", (serial,tag,name,stamp+864000,body,payload,captured+86400))
+updated = recalculate()["stress"]["days"]
+assert updated[1] == days[0]
+r = updated[0]["resilience"]
+assert (r["complete"], r["recent"]) == (10, 5)
+assert 0 <= r["level"] <= 4 and all(0 <= r[k] <= 100 for k in ("load","rest","night"))
+print("ok   tenth pair unlocks resilience without changing earlier dates")
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("DELETE FROM events WHERE tag=80")
+sparse = recalculate()["stress"]["days"][0]
+assert sparse["windows"] == 0 and not any(sparse["states"])
+assert "level" not in sparse["resilience"]
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("UPDATE events SET serial='SECOND' WHERE tag=128")
+assert recalculate()["stress"] == {"status":"history"}
+print("ok   missing activity and mixed-ring stress gates")
 PY
 
 # Fixtures committed in the repo must be valid JSON with expected shape.

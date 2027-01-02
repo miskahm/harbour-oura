@@ -108,6 +108,8 @@ pub struct HistoryStats {
     /// Count of distinct calendar days (in the requested UTC offset) that contain at
     /// least one trustworthy dated observation.
     pub observed_days: usize,
+    /// Last trusted observation, including events after the last clock anchor.
+    pub latest_unix: i64,
 }
 
 /// How an event's wall-clock time was obtained. Only `Anchor` and `Projected` are
@@ -487,6 +489,7 @@ impl RingClock {
             elapsed_days,
             observed_coverage_days,
             observed_days: days.len(),
+            latest_unix: max_u.floor() as i64,
         }
     }
 

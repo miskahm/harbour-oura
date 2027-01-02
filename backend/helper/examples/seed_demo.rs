@@ -317,6 +317,24 @@ fn main() -> Result<()> {
         }
     }
 
+    // Four low-motion quarters per day, spread across the waking hours.
+    // Each burst contains four packets of seven consecutive accepted beats.
+    for day in 1..=10_i64 {
+        for (i, hour) in [10, 11, 14, 16].iter().enumerate() {
+            let at = ANCHOR_UNIX + day * 86400 + (hour - 2) * 3600 + 300;
+            let (base, delta) = if day < 6 { (900, 20) } else {
+                [(1020, 30), (900, 20), (840, 17), (760, 10)][i]
+            };
+            let ibi = [base-delta,base+delta,base-delta,base+delta,base-delta,base+delta,base-delta];
+            for j in 0..4 {
+                let t = at + j * 7;
+                insert_event(&conn, 0x80, "green_ibi_quality_event", ds_for(t),
+                    &json!({"quality":[1,1,1,1,1,1,1],"ibi_ms":ibi,
+                        "hr_bpm":ibi.map(|ms|60000/ms)}), t)?;
+            }
+        }
+    }
+
     // Daytime HR samples for the last two days (hourly bars + latest HR).
     let mut latest_hr_unix = 0_i64;
     for day in 0..2_i64 {

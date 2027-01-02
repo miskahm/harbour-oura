@@ -12,6 +12,10 @@
 
 [Official RHR reporting](https://support.ouraring.com/hc/en-us/articles/360025588793-Resting-Heart-Rate) describes ten-minute values. That alone cannot establish the ring packet cadence. The Sailfish [Vitals baseline](backend/third_party/open_health/crates/oura-summary/src/lib.rs) uses an exponential moving average of prior available values. The [sleep score](backend/third_party/open_health/crates/oura-summary/src/sleep_score.rs) separately compares RHR with the mean and spread of at least three earlier main sleep windows of three hours or longer. Neither implementation establishes equivalence to Oura Readiness.
 
+## Quiet daytime windows
+
+[Daytime stress and Resilience](STRESS.md) use a separate aggregate of adjacent quality-filtered green LED intervals within each packet. The calculation drops bad pairs and never connects packet boundaries. It does not replace displayed heart rate or overnight HRV.
+
 ## Workout recordings and zones
 
 [Oura's Activity Heart Rate guide](https://support.ouraring.com/hc/en-us/articles/6321008135699-Activity-Heart-Rate) describes six zones and a default maximum based on age. Sailfish uses the six percentage bands. It requires a maximum entered in Settings and never infers one from the heart profile. Clear the maximum to hide zone information. Changing the maximum recalculates past zone times immediately.

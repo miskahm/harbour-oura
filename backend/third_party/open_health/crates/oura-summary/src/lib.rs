@@ -16,6 +16,7 @@ pub mod hourly_hr;
 mod nightly;
 mod movement;
 mod workout;
+mod stress;
 mod readiness;
 pub mod research_export;
 pub mod ring_time;
@@ -2122,6 +2123,7 @@ pub fn build_summary(
     let is_dated = |ds: i64, captured_unix: i64| {
         clock.resolve(ds, captured_unix).source != ring_time::ClockSource::Undated
     };
+    let mut stress = stress::History::new(history_stats.latest_unix, tz);
     let anchor_unix = clock.latest_unix();
     let mut raw_beds: Vec<BedPeriod> = Vec::new();
     let mut sleep_support: Vec<(i64, i64)> = Vec::new();
@@ -2216,6 +2218,10 @@ pub fn build_summary(
                 // latest synchronized HR; raw IBI-derived values are too noisy for a
                 // user-facing "current" measurement.
                 if n == "green_ibi_quality_event" {
+                    let point = clock.resolve(*ds, *cu);
+                    if point.source.is_dated() {
+                        stress.pulse(point.unix, &v);
+                    }
                     if let Some(bpm) = v["hr_bpm"]
                         .as_array()
                         .and_then(|values| values.iter().rev().find_map(Value::as_f64))
@@ -2775,9 +2781,13 @@ pub fn build_summary(
             if let Some(met) = v["met"].as_array() {
                 // Short 0x50 packets advance by the CURRENT bin count. Treat
                 // the stamp as the final minute and resolve this clock only once.
-                let end = unix_s_at(*ds, *cu);
+                let point = clock.resolve(*ds, *cu);
+                let end = point.unix;
                 for (stamp, mv) in packed_series(*ds, met, 600) {
                     let unix = end - (*ds - stamp) as f64 / 10.0;
+                    if point.source.is_dated() && unix >= stress.cutoff() as f64 {
+                        stress.movement(unix, mv);
+                    }
                     if unix >= recent_cut_unix {
                         movement.record(unix, mv);
                     }
@@ -2807,13 +2817,14 @@ pub fn build_summary(
         }
     }
     let mut workout_minutes = std::collections::BTreeSet::new();
-    let suggestions = if movement.has_candidates()
-        && store.visit_workout_readings(|t, _| {
-            if t as f64 >= recent_cut_unix {
-                workout_minutes.insert(t.div_euclid(60));
-            }
-        }).is_ok()
-    {
+    let workouts_ok = store.visit_workout_readings(|t, _| {
+        if t >= stress.cutoff().min(recent_cut_unix as i64) {
+            workout_minutes.insert(t.div_euclid(60));
+        }
+    }).is_ok();
+    let stress = stress.report(&nights_json, &workout_minutes,
+        workouts_ok && store.single_event_source().unwrap_or(false));
+    let suggestions = if movement.has_candidates() && workouts_ok {
         movement.suggestions(tz, &nights_json, &workout_minutes)
     } else {
         Vec::new()
@@ -2991,7 +3002,9 @@ pub fn build_summary(
             has("real_step_event_feature_1") || has("real_step_event_feature_2"),
             "enable real_steps"
         ),
-        insight("Stress / resilience", false, "needs cloud scores"),
+        insight("Daytime stress", stress["days"][0]["states"].as_array()
+            .is_some_and(|s| s.iter().any(|v| v.as_u64().unwrap_or(0) > 0)), "needs quiet daytime data and baseline"),
+        insight("Resilience", stress["days"][0]["resilience"]["level"].is_number(), "needs paired days and nights"),
     ]);
     let mut battery: Option<(i64, i64, Option<f64>)> = None;
     let mut battery_best_unix: Option<f64> = None;
@@ -3152,6 +3165,7 @@ pub fn build_summary(
         "fitness": { "vo2max": (vo2max * 10.0).round() / 10.0 },
         "activity": activity,
         "activity_suggestions": suggestions,
+        "stress": stress,
         "activity_profile": activity_profile,
         "activity_daily": activity_daily,
         "vitals": {
