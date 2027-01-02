@@ -41,6 +41,7 @@ class OuraController : public QObject
     Q_PROPERTY(bool restMode READ restMode NOTIFY activityPreferencesChanged)
     Q_PROPERTY(bool hideCalories READ hideCalories NOTIFY activityPreferencesChanged)
     Q_PROPERTY(int maxHeartRate READ maxHeartRate NOTIFY activityPreferencesChanged)
+    Q_PROPERTY(QVariantMap cvaProfile READ cvaProfile NOTIFY cvaProfileChanged)
     Q_PROPERTY(QVariantMap tags READ tags NOTIFY tagsChanged)
     Q_PROPERTY(int stepGoal READ stepGoal NOTIFY stepGoalChanged)
     Q_PROPERTY(bool hasKey READ hasKey NOTIFY hasKeyChanged)
@@ -74,6 +75,7 @@ public:
     bool restMode() const { return m_restMode; }
     bool hideCalories() const { return m_hideCalories; }
     int maxHeartRate() const { return m_maxHeartRate; }
+    QVariantMap cvaProfile() const { return m_demoMode ? QVariantMap() : m_cvaProfile; }
     QVariantMap tags() const { return m_demoMode ? m_demoTags : m_tags; }
     int stepGoal() const { return m_stepGoal; }
     bool hasKey() const { return m_hasKey; }
@@ -101,6 +103,7 @@ public:
 
 public slots:
     void initialize();
+    bool saveCvaProfile(const QVariantMap &values);
     void refreshSummary();
     void refreshHourlyHr();
     void scanRings();
@@ -129,6 +132,7 @@ public slots:
 signals:
     void setupRequested();
     void featuresRead(const QVariantMap &modes);
+    void cvaProfileChanged();
     void syncingChanged();
     void syncFinished(bool success);
     void busyChanged();
@@ -175,6 +179,7 @@ private:
     void handleQueueProcessFinished(QProcess *proc, int exitCode, QProcess::ExitStatus status);
 
     // Internal (queued) helper runs shared by refresh* and syncNow chaining.
+    void clearCardioResult();
     void runSummaryTask();
     void runHourlyTask();
     void startSync(bool automatic);
@@ -220,6 +225,7 @@ private:
     bool m_restMode = false;
     bool m_hideCalories = false;
     int m_maxHeartRate = 0;
+    QVariantMap m_cvaProfile;
     QVariantMap m_tags, m_demoTags;
     bool m_tagsReadable = true;
     int m_stepGoal = 10000;

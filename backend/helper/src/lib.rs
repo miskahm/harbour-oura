@@ -7,6 +7,7 @@
 //! `live-hr`, which streams newline-delimited JSON. All diagnostics go to
 //! stderr (tracing), never to stdout.
 
+mod cardio;
 mod cli;
 mod cmds;
 mod error;

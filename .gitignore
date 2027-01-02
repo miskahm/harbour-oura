@@ -53,6 +53,15 @@ local/
 *.ptl
 *.pte
 *.onnx
+*.torchscript
+*.safetensors
+*.ckpt
+*.pt.enc
+*.ptl.enc
+oura-model-key.txt
+/models/
+/settings.json
+/profile.json
 
 # Local device investigation and follow-up notes
 /LOCAL_FINDINGS.md

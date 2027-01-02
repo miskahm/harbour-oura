@@ -376,9 +376,18 @@ Page {
 
     Component {
         id: trendsContent
-        HealthTrends {
-            summary: page.summary
-            goal: oura.stepGoal
+        Column {
+            spacing: Theme.paddingMedium
+            CardioCard {
+                width: parent.width
+                visible: !oura.demoMode && page.paired
+                report: Format.obj(page.summary.cardio)
+            }
+            HealthTrends {
+                width: parent.width
+                summary: page.summary
+                goal: oura.stepGoal
+            }
         }
     }
 

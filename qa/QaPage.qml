@@ -9,7 +9,7 @@ import Sailfish.Silica 1.0
 Page {
     id: qa
 
-    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "MenuPage.qml", "SettingsPage.qml", "FeaturesPage.qml", "TagsPage.qml", "TrendsPage.qml", "SyncPage.qml"]
+    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "MenuPage.qml", "SettingsPage.qml", "HeartProfilePage.qml", "FeaturesPage.qml", "TagsPage.qml", "TrendsPage.qml", "SyncPage.qml"]
     property int state: 0
     QuickTest.TestEvent { id: events }
 

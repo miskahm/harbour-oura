@@ -11,6 +11,7 @@ name = "oura-sailfish-helper"
 path = "src/main.rs"
 
 [dependencies]
+rusqlite = { version = "0.31", features = ["bundled"] }
 oura-protocol = { path = "../third_party/open_oura/crates/oura-protocol" }
 oura-link = { path = "../third_party/open_oura/crates/oura-link" }
 oura-store = { path = "../third_party/open_oura/crates/oura-store" }
@@ -27,8 +28,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus = { version = "0.9", features = ["vendored"] }
 
-[dev-dependencies]
-rusqlite = { version = "0.31", features = ["bundled"] }
 
 [lib]
 crate-type = ["staticlib", "rlib"]

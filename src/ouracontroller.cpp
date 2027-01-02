@@ -194,6 +194,7 @@ void OuraController::loadSettings()
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &perr);
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
+            m_cvaProfile = o.value("cvaProfile").toObject().toVariantMap();
             m_autoSync = o.value("autoSync").toBool(true);
             m_setupDone = o.value(QStringLiteral("setupDone")).toBool();
             m_rotateCover = o.value(QStringLiteral("rotateCover")).toBool(true);
@@ -237,6 +238,7 @@ void OuraController::loadSettings()
 bool OuraController::saveSettings()
 {
     QJsonObject o;
+    if (!m_cvaProfile.isEmpty()) o.insert("cvaProfile", QJsonObject::fromVariantMap(m_cvaProfile));
     o.insert("autoSync", m_autoSync);
     if (m_lastSync > 0) o.insert("lastSync", double(m_lastSync));
     o.insert(QStringLiteral("setupDone"), m_setupDone);
@@ -262,6 +264,47 @@ bool OuraController::saveSettings()
         return false;
     }
     return true;
+}
+
+bool OuraController::saveCvaProfile(const QVariantMap &values)
+{
+    if (m_demoMode || m_busy || m_liveActive || m_workoutActive) return false;
+    QVariantMap next;
+    if (!values.isEmpty()) {
+        const auto v = QJsonObject::fromVariantMap(values);
+        const auto sex = v.value("sex").toString();
+        const int age = v.value("age").toInt();
+        const int height = v.value("heightCm").toInt();
+        const int size = v.value("ringSize").toInt();
+        const double weight = v.value("weightKg").toDouble();
+        if ((sex != "M" && sex != "F") || age < 15 || age > 120 || height < 110
+                || height > 250 || size < 4 || size > 15 || !(weight >= 0 && weight < 1000)) {
+            setErrorText(tr("Check the cardiovascular profile values."));
+            return false;
+        }
+        next = {{"sex", sex}, {"age", age}, {"heightCm", height}, {"ringSize", size}};
+        if (weight > 0) next.insert("weightKg", weight);
+    }
+    const auto previous = m_cvaProfile;
+    m_cvaProfile = next;
+    if (!saveSettings()) {
+        m_cvaProfile = previous;
+        return false;
+    }
+    clearCardioResult();
+    emit cvaProfileChanged();
+    setErrorText(QString());
+    if (m_hasKey && QFile::exists(dbPath())) runSummaryTask();
+    return true;
+}
+
+void OuraController::clearCardioResult()
+{
+    auto summary = QJsonDocument::fromJson(m_summaryJson.toUtf8()).object();
+    if (summary.contains("cardio")) {
+        summary.remove("cardio");
+        setSummaryJson(compactJson(summary));
+    }
 }
 
 void OuraController::setRestMode(bool enabled)
@@ -446,6 +489,7 @@ void OuraController::setDemoModeProperty(bool enabled)
     if (m_demoMode != enabled) {
         m_demoMode = enabled;
         emit demoModeChanged();
+        emit cvaProfileChanged();
         emit tagsChanged();
     }
 }
@@ -453,6 +497,7 @@ void OuraController::setDemoModeProperty(bool enabled)
 void OuraController::setRingAddressProperty(const QString &address)
 {
     if (m_ringAddress != address) {
+        clearCardioResult();
         m_lastAttempt = 0;
         m_lastSync = 0;
         emit lastSyncChanged();
@@ -652,7 +697,9 @@ void OuraController::runSummaryTask()
                         ? now - qint64(age * 3600000) : 0;
                 rememberBattery(device.value("battery_pct").toInt(-1), sample);
             }
-            setSummaryJson(compactJson(data));
+            auto summary = data;
+            if (!match || !m_hasKey || m_ringAddress.isEmpty()) summary.remove("cardio");
+            setSummaryJson(compactJson(summary));
         } else {
             setSummaryJson(QString());
             if (error.contains(QLatin1String("no decoded events"), Qt::CaseInsensitive)) {
@@ -752,6 +799,7 @@ void OuraController::initialize()
     emit rotateCoverChanged();
     emit stepGoalChanged();
     emit demoModeChanged();
+    emit cvaProfileChanged();
     emit ringAddressChanged();
     emit ringNameChanged();
     emit hourlyDaysChanged();
@@ -1119,6 +1167,8 @@ bool OuraController::forgetRing()
         return false;
     }
     m_setupDone = false;
+    m_cvaProfile.clear();
+    emit cvaProfileChanged();
     setRingAddressProperty(QString());
     setRingNameProperty(QString());
     setRingInfoJson(QString());

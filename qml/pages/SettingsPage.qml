@@ -121,6 +121,13 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("FeaturesPage.qml"))
             }
 
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Heart profile")
+                enabled: !oura.demoMode
+                onClicked: pageStack.push(Qt.resolvedUrl("HeartProfilePage.qml"))
+            }
+
             SectionTitle { text: qsTr("Activity") }
 
             TextSwitch {

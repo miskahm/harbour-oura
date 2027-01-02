@@ -3,4 +3,7 @@
         <file>demo_summary.json</file>
         <file>demo_hourly_hr.json</file>
     </qresource>
+    <qresource prefix="/worker">
+        <file alias="cardio_worker.py">../../src/cardio_worker.py</file>
+    </qresource>
 </RCC>

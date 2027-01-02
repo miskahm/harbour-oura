@@ -81,6 +81,7 @@ pub struct ModelInputs<'a> {
     pub tz: f64,
     pub demo: &'a Demographics,
     pub sleep_ranges: &'a [[i64; 3]],
+    pub clock: &'a RingClock,
 }
 
 /// Raw model outputs, matching the Python runners' `--json` shape.
@@ -2436,6 +2437,7 @@ pub fn build_summary(
         tz,
         demo: &demo,
         sleep_ranges: &sleep_ranges,
+        clock: &clock,
     });
 
     let mut hyps: std::collections::HashMap<(i64, i64), Value> = sleep_batch

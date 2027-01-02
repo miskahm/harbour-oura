@@ -19,7 +19,7 @@ Page {
         { key: 11, name: qsTr("Step motion"), hint: qsTr("Record motion for activity tracking. Turning this off also disables exercise heart rate.") },
         { key: 3, name: qsTr("Exercise heart rate"), hint: qsTr("Enable automatic exercise sensing and step motion. Routes uses a separate live stream.") },
         { key: 4, name: qsTr("Blood oxygen (SpO₂)"), hint: qsTr("Collect oxygen measurements during sleep.") },
-        { key: 13, name: qsTr("PPG sampler"), hint: qsTr("Collect optical pulse data for cardiovascular age analysis. This does not enable a score.") }
+        { key: 13, name: qsTr("PPG sampler"), hint: qsTr("Collect optical pulses during sleep. See My Health for cardiovascular age progress.") }
     ]
     function reset(values) {
         modes = values

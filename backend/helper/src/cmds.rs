@@ -454,7 +454,7 @@ async fn sync(
 // ── offline summary / hourly HR ─────────────────────────────────────────────
 
 fn summary(db: &Path, tz_offset: f64) -> Result<Value, HelperError> {
-    oura_summary::build_summary(db, tz_offset, &oura_summary::NoModelRunner)
+    oura_summary::build_summary(db, tz_offset, &crate::cardio::Runner)
         .map_err(|e| HelperError::new(Code::SummaryFailed, chain_message(&e)))
 }
 

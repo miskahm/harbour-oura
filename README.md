@@ -6,6 +6,12 @@ Sync your [Oura Ring](https://ouraring.com/) directly over Bluetooth LE and view
 
 Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RPM on its own or add Routes for workout tracking.
 
+> **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
+
+## What's in 0.8.0
+
+- **[Cardiovascular age](#cardiovascular-age).** Track qualifying nights under **My Health**. Add a private heart profile in Settings. Experimental estimates require a separate local runtime and at least 14 qualifying nights in the last 30 days.
+
 ## What's in 0.7.2
 
 - **Fixed cover buttons.** Paired covers keep Previous, Next, Heart and Sync in that order. Heart and Sync dim while unavailable. The header shows measurement and sync progress, then reports sync success or failure for five seconds.
@@ -96,9 +102,34 @@ Open **Settings → Ring features** and tap **Read from ring** with a paired, id
 | Step motion | Records motion for activity analysis. Turning this off also stages exercise heart rate off. |
 | Exercise heart rate | Enables the ring's automatic exercise sensing. Turning it on also stages step motion on. This is separate from Routes live recording. |
 | Blood oxygen (SpO₂) | Enables automatic oxygen sensing on supported rings. |
-| PPG sampler | Collects optical pulse data. The app does not calculate a cardiovascular age score from it. |
+| PPG sampler | Records optical pulse data for cardiovascular age analysis. See My Health for recording progress. |
 
 Check the rows marked **Pending**. **Discard changes** leaves the ring untouched. **Apply changes** authenticates, checks the current modes and writes only the requested differences. The app reads each changed mode back before continuing. A failed operation can leave earlier changes in place. Read the ring again before retrying. Enabling more sensors can reduce battery life. Firmware support and the availability of recorded data vary.
+
+## Cardiovascular age
+
+1. Enable **Settings → Ring features → PPG sampler** on a supported ring. Apply the change and check the readback.
+2. Open **Settings → Heart profile**. Enter sex assigned at birth, current age (15–120), height (110–250 cm) and ring size (4–15). Update your age on your birthday. Weight is optional and unused by CVA 1.3.0.
+3. Wear the ring during sleep and sync after waking. **My Health → Cardiovascular age** shows progress. A daytime spot check cannot add a qualifying night.
+
+The [Oura baseline requirement](https://support.ouraring.com/hc/en-us/articles/28451491040019-Cardiovascular-Age) is at least 14 nights within 30 days. This implementation checks the current local wake date and 29 preceding calendar dates at each summary refresh. Multiple sessions on one date count once. The existing main sleep threshold of three hours filters short naps. A qualifying window needs a dated, normally completed feature 13 recording with 1,500 nonconstant samples. Recording progress can decrease when dates expire or the model rejects nights.
+
+The RPM shows recording progress without a model. Estimates require the optional trusted local CVA 1.3.0 runtime. The app assumes 50 Hz and takes the median of the accepted nightly ages and estimated pulse wave velocities. It withholds both values unless at least 14 distinct nights in the window pass analysis. The whole-year difference is labelled Below or Above at six years or more, and Aligned otherwise. This experimental estimator has no independent accuracy validation. Oura’s proprietary calibration can produce different results. Use the feature for wellness only.
+
+Your profile stays in owner-only settings. **Clear profile** removes it and hides the estimate. **Forget ring** also clears the profile. Raw recordings remain in the local history.
+
+## Bring your own models
+
+Oura owns the proprietary PyTorch models. The repository and GitHub releases contain the integration code and synthetic tests. They exclude Oura’s model files, weights, keys, and the optional PyTorch runtime. The app does not download or decrypt models. The vendored open_oura source also contains an independent [sleep classifier trained on simulated nights](backend/third_party/open_oura/crates/oura-analysis/src/ported/sleepstaging/bundled.rs), unrelated to the proprietary CVA models.
+
+For experimental cardiovascular age estimates on your own phone:
+
+1. Install the app RPM. You can use sync, the dashboard and recording progress without this extra setup.
+2. Supply your own trusted, authorized, ready-to-load **CVA 1.3.0** TorchScript file at `notes/models/cva_1_3_0.pt` in your local checkout. The entire `notes/` directory is Git-ignored. Keep models and keys private. Never load an untrusted TorchScript file.
+3. With `uv` and SSH available on the build host, run `tools/install-cva-runtime.sh root@phone` from the repository root. Replace `root@phone` with your own aarch64 Sailfish device running Python 3.11. The script obtains public CPU dependencies from PyPI, copies the supplied file and libraries to the phone, and checks that the model loads. Allow about 460 MiB.
+4. Restart Oura and sync. The optional runtime lives in `/usr/share/harbour-oura/cva` and is managed separately from the RPM. The app runs inference in a child process inside Sailjail once a profile and enough nights are available.
+
+CVA 2.1.5 requires a different input format and is supported only by the optional developer tests. Do not substitute it for the 1.3.0 file. Keep model assets, personal recordings and profile data out of issues, pull requests and release attachments.
 
 ## Why are some cover pages missing?
 
@@ -155,15 +186,25 @@ After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/pho
 
 The phone harness first runs `qa/qa-forget.qml` with a synthetic pairing. A private bus replaces the system bus for that process. The test cancels Forget ring, simulates a permission denial, retries removal and checks that guided setup opens. It then cancels recovery and verifies the key and saved settings on disk. A successful run prints `QA FORGET_PERSISTENCE_OK` before the dashboard checks. The host test also covers stale pairing recovery, adapter changes, missing bonds and ambiguous devices.
 
-For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. The app has no Python dependency.
+For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. Only the optional CVA runtime uses Python on the phone.
 
-The RPM uses the model-free Rust summary. The optional host check `python tests/local_models.py` loads trusted local TorchScript files from the ignored `notes/models/` folder using CPU PyTorch 2.8.0. Keep all model assets and keys out of Git and distribution packages. To register the sleep operators, install NumPy and run:
+The core Rust summary works without any external models. The optional host check `python tests/local_models.py` loads trusted local TorchScript files from the ignored `notes/models/` folder using CPU PyTorch 2.8.0. Keep all model assets and keys out of Git and distribution packages. To register the sleep operators, install NumPy and run:
 
 ```sh
 PYTHONPATH=/path/to/open_health/tools python tests/local_models.py --nssa
 ```
 
 This checks loading and a subset of synthetic calls. The Atlas trendline probe tests linear inputs over four window lengths and a short-history rejection. Its metric selector is unverified. Dashboard trends use native calendar arithmetic. Daytime stress requires time-aligned signals beyond the daily summaries. Sleep staging still requires separate classifier weights for inference. Activity 3.1.15 takes optional settings matrices where 3.1.12 accepted scalar options. The host-only `tools/local_cva.py` adapter selects CVA 1.3.0 for 50 Hz PPG (1,500 samples per segment with timestamps) or 2.1.5 for 128-feature embeddings. Passing raw samples to 2.1.5 causes error 112. Its synthetic test checks the interface using random features. Generating compatible embeddings from ring signals remains unresolved. Known blocked probes are reported separately from unexpected failures. These checks do not establish accuracy or on-device compatibility.
+
+### Optional optical recording checks
+
+With the app and private runtime installed, run `tests/phone-cardio.sh root@phone` to exercise the My Health card under the normal Sailjail profile. The test binds temporary settings and 14 synthetic nights in a private mount namespace. It checks the ready state without writing to personal history. Run `python3 tests/cva_baseline.py /path/to/seed_demo.db backend/target/release/oura-sailfish-helper` on a model-free host to check the collecting, missing profile and missing runtime states.
+
+Run `python3 tools/cva_capture.py /path/to/oura.db` on the machine holding the database. It opens SQLite read-only and reports session counts, timing and sample counts. It reconstructs signed deltas across packet boundaries within normally completed feature 13 sessions. A complete segment alone cannot establish sampling rate or accuracy.
+
+For private local diagnostics, pipe `tools/cva_capture.py /path/to/oura.db --private-pipe` (run with Python 3) directly into `python3 tools/cva_probe.py --controls`. The intermediate stream contains sensitive samples. Avoid recording it. The NumPy probe assumes 50 Hz and compares periodicity against degraded inputs. Add `--model` to the probe for the optional local 1.3.0 interface test using synthetic profile and timestamp inputs. It reports no scores.
+
+Run `python3 -m unittest discover -s tests` for reconstruction tests and `python3 tests/cva_signal.py` for NumPy checks. The optional `tests/phone-torch.sh root@phone --cva` temporarily stages both trusted local CVA models on the phone. It runs the 1.3.0 synthetic waveform and 2.1.5 embedding checks outside Sailjail. Run `python3 tests/cva_v2.py` on the host for the same deterministic 2.1.5 checks. The test numbers come from artificial features and have no personal interpretation. The normal RPM contains neither the model nor this runtime.
 
 ### Build the Rust backend separately (optional)
 
@@ -190,7 +231,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.7.2-1.aarch64.rpm
+rpm_file=harbour-oura-0.8.0-2.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

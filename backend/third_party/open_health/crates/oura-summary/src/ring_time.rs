@@ -253,6 +253,12 @@ impl RingClock {
         clock.finish()
     }
 
+    /// Do not assign recordings to calendar dates from an untrusted boot clock.
+    pub fn dated_unix(&self, ds: i64, captured_unix: i64) -> Option<f64> {
+        let r = self.resolve(ds, captured_unix);
+        (r.source != ClockSource::Undated && r.unix.is_finite()).then_some(r.unix)
+    }
+
     pub fn unix_s(&self, ds: i64, captured_unix: i64) -> f64 {
         self.resolve(ds, captured_unix).unix
     }
