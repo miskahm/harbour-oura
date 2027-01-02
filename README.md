@@ -12,7 +12,8 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 - **Tags.** Add presets or free text by date. Tags stay in an owner-only local file separate from Routes summaries. Demo tags are temporary.
 - **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
 - **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
-- **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
+- **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
+- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 - **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
 - **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
 - **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** The app includes the MIT-licensed Rust code for ring communication, sync, storage and metrics. Install just the Oura RPM.
@@ -67,9 +68,22 @@ Local data lives in `~/.local/share/harbour-oura/harbour-oura/`. This directory 
 1. Sync any unsaved data before switching phones. A [factory reset](https://support.ouraring.com/hc/en-us/articles/360025446854-Factory-Reset-an-Oura-Product) erases the ring’s unsynced data. Removing a phone’s Bluetooth bond alone does not reset the ring.
 2. Place the ring on its powered charger near Jolla. Use **My ring → Guided setup** and select the ring from a fresh scan. After a reset, the previous Bluetooth address may be stale.
 3. Confirm pairing. If Sailfish denies the Bluetooth pairing request, pair the ring under **Settings → Bluetooth**, then return to the app and scan again. The app checks the system bond before installing its app key. It stores that key in an owner-only file on the phone.
-4. Tap **Sync now**. The app can reconnect to the saved Oura device even when a scan reports no signal strength.
+4. Wait for automatic sync or tap **Sync now** to start immediately. The app can reconnect to the saved Oura device even when a scan reports no signal strength.
 
 > Sailjail requests Bluetooth access for the ring and Documents access for optional Routes sharing. Enable Bluetooth before scanning. The app uses a [patched bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) to avoid a privileged radio operation and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
+
+## Why are some cover pages missing?
+
+Seeing only **Activity** and **Heart rate** after pairing is normal. The Sailfish home screen cover skips pages without readings, both when rotating automatically and when you switch pages manually. Wear the ring overnight and open Oura in the morning to sync. Each page appears automatically as soon as its data is available.
+
+| Cover page | What makes it appear |
+|---|---|
+| Sleep | At least one recorded night, even without a sleep score |
+| Vitals | A latest reading or at least two historical samples for heart rate variability (HRV) or resting heart rate, or skin temperature or blood oxygen (SpO₂) from the latest night |
+| Activity | A daily activity record |
+| Heart rate | A live, recent or hourly heart rate reading |
+
+Daytime heart rate alone is enough for **Heart rate**. **Vitals** needs one of the separate measurements listed above. If no pages are available yet, the cover shows a status message and the last successful sync time when known.
 
 ## Routes integration
 
@@ -134,7 +148,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.6.4-1.aarch64.rpm
+rpm_file=harbour-oura-0.6.5-1.aarch64.rpm
 scp "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

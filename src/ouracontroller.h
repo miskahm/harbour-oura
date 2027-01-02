@@ -27,6 +27,10 @@ class OuraController : public QObject
     Q_PROPERTY(QString infoText READ infoText NOTIFY infoTextChanged)
     Q_PROPERTY(QString summaryJson READ summaryJson NOTIFY summaryJsonChanged)
     Q_PROPERTY(QString hourlyHrJson READ hourlyHrJson NOTIFY hourlyHrChanged)
+    Q_PROPERTY(bool autoSync READ autoSync NOTIFY autoSyncChanged)
+    Q_PROPERTY(qint64 lastSync READ lastSync NOTIFY lastSyncChanged)
+    Q_PROPERTY(int ringBattery READ ringBattery NOTIFY ringBatteryChanged)
+    Q_PROPERTY(qint64 batteryTime READ batteryTime NOTIFY ringBatteryChanged)
     Q_PROPERTY(QString ringInfoJson READ ringInfoJson NOTIFY ringInfoJsonChanged)
     Q_PROPERTY(QString scanResultsJson READ scanResultsJson NOTIFY scanResultsJsonChanged)
     Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
@@ -54,6 +58,10 @@ public:
     QString infoText() const { return m_infoText; }
     QString summaryJson() const { return m_summaryJson; }
     QString hourlyHrJson() const { return m_hourlyHrJson; }
+    bool autoSync() const { return m_autoSync; }
+    qint64 lastSync() const { return m_lastSync; }
+    int ringBattery() const { return m_ringBattery; }
+    qint64 batteryTime() const { return m_batteryTime; }
     QString ringInfoJson() const { return m_ringInfoJson; }
     QString scanResultsJson() const { return m_scanResultsJson; }
     bool demoMode() const { return m_demoMode; }
@@ -93,6 +101,8 @@ public slots:
     void pairRing(const QString &address, const QString &name);
     void refreshInfo();
     void syncNow();
+    bool syncIfDue();
+    void setAutoSync(bool enabled);
     bool saveAuthKey(const QString &hex);
     bool forgetRing();
     bool removeStaleBond(const QString &id);
@@ -118,6 +128,9 @@ signals:
     void summaryJsonChanged();
     void hourlyHrChanged();
     void ringInfoJsonChanged();
+    void autoSyncChanged();
+    void lastSyncChanged();
+    void ringBatteryChanged();
     void scanResultsJsonChanged();
     void demoModeChanged();
     void rotateCoverChanged();
@@ -153,6 +166,7 @@ private:
     // Internal (queued) helper runs shared by refresh* and syncNow chaining.
     void runSummaryTask();
     void runHourlyTask();
+    void startSync(bool automatic);
     void runInfoTask();
     void loadDemoSummary();
     void loadDemoHourly();
@@ -164,6 +178,7 @@ private:
     void setInfoText(const QString &text);
     void setSummaryJson(const QString &json);
     void setHourlyHrJson(const QString &json);
+    bool rememberBattery(int percent, qint64 timestamp);
     void setRingInfoJson(const QString &json);
     void setScanResultsJson(const QString &json);
     void setDemoModeProperty(bool enabled);
@@ -197,6 +212,11 @@ private:
     bool m_tagsReadable = true;
     int m_stepGoal = 10000;
     bool m_hasKey = false;
+    bool m_autoSync = true;
+    qint64 m_lastSync = 0;
+    qint64 m_lastAttempt = 0;
+    int m_ringBattery = -1;
+    qint64 m_batteryTime = 0;
     QString m_ringAddress;
     QString m_ringName;
     int m_hourlyDays = 7;

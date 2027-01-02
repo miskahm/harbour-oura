@@ -12,6 +12,22 @@ CoverBackground {
 
     // --- data ---------------------------------------------------------------
 
+    property int battery: !oura.demoMode && oura.hasKey && oura.ringAddress.length > 0
+                          ? oura.ringBattery : -1
+    readonly property bool showBattery: battery >= 0 && battery <= 100
+    property double nowMs: Date.now()
+    readonly property bool staleBattery: !oura.batteryTime || nowMs - oura.batteryTime >= 86400000
+    readonly property color batteryColor: battery <= 10 ? Chart.colors.bad
+                                          : battery <= 20 ? Chart.colors.wake
+                                          : staleBattery ? Chart.colors.ink2 : Chart.colors.good
+    onStatusChanged: if (status === Cover.Active) nowMs = Date.now()
+    Timer {
+        interval: 60000
+        repeat: true
+        running: root.showBattery && root.status === Cover.Active
+        onTriggered: root.nowMs = Date.now()
+    }
+
     property var summary: Format.parseJson(oura.summaryJson)
     property var nights: Format.arr(summary.nights).filter(Format.isObj)
     property var latestNight: nights.length > 0 ? nights[0] : null
@@ -108,7 +124,7 @@ CoverBackground {
                                : oura.demoMode ? Theme.secondaryHighlightColor
                                : Chart.colors.muted
 
-    property bool canSync: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+    property bool canSync: !oura.busy && !oura.liveActive && !oura.demoMode && oura.ringAddress.length > 0 && oura.hasKey
 
     // --- helpers ------------------------------------------------------------
 
@@ -136,7 +152,9 @@ CoverBackground {
             return ""
         }
         var parts = []
-        if (Format.isNum(n.in_bed_h)) {
+        if (n.metrics && Format.isNum(n.metrics.asleep_min)) {
+            parts.push(qsTr("%1 asleep").arg(Format.fmtDurationMinutes(n.metrics.asleep_min)))
+        } else if (Format.isNum(n.in_bed_h)) {
             parts.push(qsTr("%1 in bed").arg(Format.fmtDurationHours(n.in_bed_h)))
         }
         if (n.start && n.end) {
@@ -253,7 +271,7 @@ CoverBackground {
         width: root.width / scale
         height: usableHeight / scale
 
-        // Header: brand + busy/demo status.
+        // Keep the last reading visible even during sync and between slides.
         Item {
             id: topBar
             anchors {
@@ -297,16 +315,63 @@ CoverBackground {
                 }
             }
 
-            Label {
-                id: statusLabel
+            Row {
+                id: charge
+                objectName: "coverBattery"
+                visible: root.showBattery
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingSmall / 2
+
+                Item {
+                    width: Math.round(Theme.fontSizeTiny * 1.55)
+                    height: Math.round(Theme.fontSizeTiny * 0.78)
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle {
+                        width: parent.width - 4
+                        height: parent.height
+                        color: "transparent"
+                        radius: 4
+                        border.width: 2
+                        border.color: root.batteryColor
+                        Rectangle {
+                            x: 4
+                            y: 4
+                            width: Math.max(0, (parent.width - 8) * root.battery / 100)
+                            height: parent.height - 8
+                            radius: 1
+                            color: root.batteryColor
+                        }
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: parent.height / 2
+                        radius: 1
+                        color: root.batteryColor
+                    }
+                }
+                Label {
+                    objectName: "coverPercent"
+                    text: root.showBattery ? (root.staleBattery ? "~" : "") + root.battery + "%" : ""
+                    color: root.battery <= 20 ? root.batteryColor : Chart.colors.ink
+                    font.pixelSize: Theme.fontSizeTiny
+                    font.bold: true
+                }
+            }
+
+            Label {
+                id: statusLabel
+                anchors.right: charge.visible ? charge.left : parent.right
+                anchors.rightMargin: charge.visible ? Theme.paddingSmall : 0
+                anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, Math.min(implicitWidth,
-                    parent.width - brandLabel.width
+                    parent.width - brandLabel.width - (charge.visible ? charge.width + Theme.paddingSmall : 0)
                     - (slideDots.visible ? slideDots.width + Theme.paddingSmall : 0)
                     - Theme.paddingSmall))
                 visible: root.statusText.length > 0
-                text: root.statusText
+                text: charge.visible && oura.busy ? "…" : root.statusText
                 color: root.statusColor
                 font.pixelSize: Theme.fontSizeTiny
                 font.bold: true
@@ -332,13 +397,25 @@ CoverBackground {
             }
 
             Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                width: parent.width
+                visible: root.summaryEmpty && !oura.demoMode && oura.lastSync > 0
+                text: qsTr("Synced %1").arg(Qt.formatDateTime(new Date(oura.lastSync), "d MMM hh:mm"))
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: Theme.fontSizeTiny
+                color: Chart.colors.ink2
+            }
+
+            Label {
                 anchors.centerIn: parent
                 width: parent.width
                 visible: root.summaryEmpty
                 horizontalAlignment: Text.AlignHCenter
                 text: oura.busy
                       ? (oura.busyText.length > 0 ? oura.busyText : qsTr("Working\u2026"))
-                      : (root.digestText.length > 0 ? root.digestText : qsTr("No data\nOpen app to sync"))
+                      : root.digestText.length > 0 ? root.digestText
+                      : root.canSync ? qsTr("Ring paired\nTap sync to update") : qsTr("No data\nOpen app to sync")
                 color: oura.busy ? Chart.colors.ink : Chart.colors.muted
                 font.pixelSize: Theme.fontSizeSmall
                 maximumLineCount: 6
@@ -587,6 +664,17 @@ CoverBackground {
                         font.pixelSize: Theme.fontSizeExtraSmall
                         y: Math.max(0, heartValueLabel.height - height - Theme.paddingSmall / 2)
                     }
+                }
+
+                Label {
+                    objectName: "coverMaxHeartRate"
+                    width: parent.width
+                    visible: root.hasLive && oura.maxHeartRate > 0
+                    text: visible ? qsTr("%1% of max heart rate").arg(
+                              Math.round(100 * oura.liveBpm / Math.max(1, oura.maxHeartRate))) : ""
+                    color: Chart.colors.ink2
+                    font.pixelSize: Theme.fontSizeTiny
+                    elide: Text.ElideRight
                 }
 
                 HourlyHrChart {

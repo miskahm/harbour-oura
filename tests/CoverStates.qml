@@ -20,6 +20,10 @@ Item {
     property bool demoMode: false
     property string ringAddress: ""
     property bool hasKey: false
+    property int ringBattery: -1
+    property double batteryTime: 0
+    property double lastSync: 0
+    property int maxHeartRate: 0
     property int failures: 0
 
     CoverPage { id: card; anchors.fill: parent }
@@ -80,7 +84,17 @@ Item {
         check(card.slide === 1, "manual reverse skips missing activity")
         ringAddress = "demo"
         hasKey = true
-        check(card.canSync, "paired")
+        check(card.canSync && !card.showBattery, "paired without reading")
+        ringBattery = 0
+        check(card.showBattery && card.staleBattery, "zero charge, unknown age")
+        ringBattery = 101
+        check(!card.showBattery, "invalid charge hidden")
+        ringBattery = 100
+        batteryTime = Date.now()
+        check(card.showBattery && !card.staleBattery, "fresh full charge")
+        demoMode = true
+        check(!card.showBattery && !card.canSync, "demo privacy")
+        demoMode = false
         busy = true
         check(!card.canSync, "busy")
         console.log("CoverStates failures=" + failures)

@@ -96,6 +96,23 @@ Page {
                 onClicked: oura.setDemoMode(!oura.demoMode)
             }
 
+            TextSwitch {
+                objectName: "autoSyncSwitch"
+                width: parent.width
+                text: qsTr("Automatic sync")
+                description: qsTr("Sync on launch, when returning after five minutes, and hourly while running. Keep Oura minimized for background sync. Paused in demo mode.")
+                checked: oura.autoSync
+                onClicked: oura.setAutoSync(!oura.autoSync)
+            }
+
+            Label {
+                width: parent.width
+                visible: !oura.demoMode && oura.lastSync > 0
+                text: qsTr("Last sync · %1").arg(Qt.formatDateTime(new Date(oura.lastSync), "ddd d MMM, hh:mm"))
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+
             SectionTitle { text: qsTr("Activity") }
 
             TextSwitch {

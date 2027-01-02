@@ -1,10 +1,17 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "cover"
 
 // Only run against tests/forget.py's private BlueZ service and isolated data.
 ApplicationWindow {
     id: window
-    initialPage: Component { Page {} }
+    initialPage: Component {
+        Page {
+            property alias card: coverCheck
+            CoverPage { id: coverCheck; width: 300; height: 480 }
+        }
+    }
+    property var card
     property var settings
     property var dialog
     property var setup
@@ -30,6 +37,10 @@ ApplicationWindow {
         if (phase === 0) {
             check(oura.ringName === "QA isolated ring" && oura.hasKey &&
                   oura.ringAddress === "hci0/dev_00_00_00_00_00_01", "missing synthetic pairing")
+            card = current.card
+            check(card.summaryEmpty && card.showBattery && card.battery === 100
+                  && card.staleBattery && oura.lastSync === 1000, "missing saved battery")
+            console.log("QA COVER_BATTERY_OK")
             settings = pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"), {}, PageStackAction.Immediate)
             dialog = findDialog(settings)
             check(dialog, "missing forget dialog")
@@ -51,6 +62,7 @@ ApplicationWindow {
         } else if (phase === 7) {
             if (current === settings) return
             check(!oura.hasKey && !oura.ringAddress && !oura.errorText, "pairing still present")
+            check(!card.showBattery && oura.ringBattery === -1 && oura.lastSync === 0, "old battery after forget")
             check(current.step === 1 && !oura.busy, "setup did not reopen")
             console.log("QA FORGOT_OK")
             setup = current

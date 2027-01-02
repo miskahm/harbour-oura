@@ -15,7 +15,7 @@ Page {
 
     readonly property bool paired: oura.hasKey && oura.ringAddress.length > 0
     readonly property int tab: pager.currentIndex
-    property var battery: Format.parseJson(oura.ringInfoJson).battery_percent
+    readonly property int battery: oura.ringBattery
     onHasDataChanged: if (!hasData) pager.currentIndex = 0
 
     property var summary: Format.parseJson(oura.summaryJson)
@@ -138,7 +138,7 @@ Page {
         }
         title: qsTr("Oura")
         detail: oura.demoMode ? qsTr("Demo data")
-                : Format.isNum(page.battery) && oura.ringAddress.length > 0
+                : page.battery >= 0 && page.paired
                   ? qsTr("Ring %1%").arg(Format.fmtInt(page.battery)) : ""
     }
 
@@ -333,7 +333,7 @@ Page {
 
                     Button {
                         text: qsTr("Sync now")
-                        enabled: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+                        enabled: !oura.demoMode && !oura.liveActive && !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
                         onClicked: oura.syncNow()
                     }
 

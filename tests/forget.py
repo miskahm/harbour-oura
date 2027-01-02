@@ -110,7 +110,7 @@ if sys.argv[1] == "--phone":
     assert pair_calls == [ring] and not test_key.exists()
     print("QA SYSTEM_PAIR_DENIED_OK")
     settings = data / "settings.json"
-    settings.write_text(json.dumps(dict(ringName="QA isolated ring", setupDone=True,
+    settings.write_text(json.dumps(dict(ringName="QA isolated ring", setupDone=True, ringBattery=100, batteryTime=1000, lastSync=1000,
                                         ringAddress="hci0/dev_00_00_00_00_00_01")))
     key = data / "oura.key"
     key.write_text("0" * 32)
@@ -130,11 +130,12 @@ if sys.argv[1] == "--phone":
     assert calls == [ring, ring] and not key.exists()
     saved = json.loads(settings.read_text())
     assert not saved["setupDone"] and not saved["ringAddress"] and not saved["ringName"]
+    assert "ringBattery" not in saved and "batteryTime" not in saved and "lastSync" not in saved
     print("QA FORGET_PERSISTENCE_OK")
     sys.exit(0)
 
 
-for mode in ("paired", "denied", "absent", "off", "wrong", "ambiguous", "keyOnly", "recovery"):
+for mode in ("paired", "denied", "absent", "off", "wrong", "ambiguous", "keyOnly", "recovery", "scheduler"):
     calls.clear()
     env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"],
                OURA_TEST_BUS="1", XDG_DATA_HOME=str(Path(sys.argv[1]).parent / mode))

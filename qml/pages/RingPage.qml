@@ -195,7 +195,7 @@ Page {
             Button {
                 width: parent.width
                 text: qsTr("Sync now")
-                enabled: !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+                enabled: !oura.demoMode && !oura.liveActive && !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
                 onClicked: oura.syncNow()
             }
 
@@ -426,8 +426,8 @@ Page {
 
                 Label {
                     width: parent.width
-                    visible: Format.isNum(page.ringInfo.battery_percent)
-                    text: qsTr("Battery: %1%").arg(Format.fmtInt(page.ringInfo.battery_percent))
+                    visible: !oura.demoMode && oura.ringBattery >= 0
+                    text: qsTr("Last battery reading · %1%").arg(oura.ringBattery)
                     color: Theme.secondaryColor
                     font.pixelSize: Theme.fontSizeExtraSmall
                     wrapMode: Text.Wrap
@@ -460,7 +460,7 @@ Page {
                 Label {
                     width: parent.width
                     visible: Object.keys(page.ringInfo).length === 0
-                    text: qsTr("No device info yet. Pair or press \u201cRefresh info\u201d.")
+                    text: qsTr("For device details, press \u201cRefresh info\u201d.")
                     color: Theme.rgba(Theme.primaryColor, 0.52)
                     font.pixelSize: Theme.fontSizeExtraSmall
                     wrapMode: Text.Wrap

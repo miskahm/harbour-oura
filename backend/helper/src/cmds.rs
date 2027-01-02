@@ -405,8 +405,12 @@ async fn sync(
             Err(e) => eprintln!("warning: phone anchor not saved ({e})"),
         }
 
+        // Use the authenticated connection before disconnecting. A missing
+        // battery response must not invalidate an already committed sync.
+        let battery = client.battery().await.ok();
         Ok(json!({
             "serial": serial,
+            "battery_percent": battery.map(|b| b.percent),
             "events_received": outcome.events_synced,
             "events_inserted": inserted.get(),
             "next_cursor": outcome.next_cursor,

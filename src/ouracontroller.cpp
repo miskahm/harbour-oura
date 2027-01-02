@@ -178,6 +178,7 @@ void OuraController::loadSettings()
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &perr);
         if (perr.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject o = doc.object();
+            m_autoSync = o.value("autoSync").toBool(true);
             m_setupDone = o.value(QStringLiteral("setupDone")).toBool();
             m_rotateCover = o.value(QStringLiteral("rotateCover")).toBool(true);
             m_restMode = o.value(QStringLiteral("restMode")).toBool();
@@ -200,6 +201,11 @@ void OuraController::loadSettings()
             if (name.isString()) {
                 m_ringName = name.toString();
             }
+            if (!m_ringAddress.isEmpty() && keyFileUsable()) {
+                m_lastSync = qint64(o.value("lastSync").toDouble());
+                rememberBattery(o.value("ringBattery").toInt(-1),
+                                qint64(o.value("batteryTime").toDouble()));
+            }
             const QJsonValue days = o.value(QStringLiteral("hourlyDays"));
             if (days.isDouble()) {
                 m_hourlyDays = days.toInt();
@@ -215,6 +221,8 @@ void OuraController::loadSettings()
 bool OuraController::saveSettings()
 {
     QJsonObject o;
+    o.insert("autoSync", m_autoSync);
+    if (m_lastSync > 0) o.insert("lastSync", double(m_lastSync));
     o.insert(QStringLiteral("setupDone"), m_setupDone);
     o.insert(QStringLiteral("demoMode"), m_demoMode);
     o.insert(QStringLiteral("rotateCover"), m_rotateCover);
@@ -224,6 +232,10 @@ bool OuraController::saveSettings()
     o.insert(QStringLiteral("stepGoal"), m_stepGoal);
     o.insert(QStringLiteral("ringAddress"), m_ringAddress);
     o.insert(QStringLiteral("ringName"), m_ringName);
+    if (!m_ringAddress.isEmpty() && m_ringBattery >= 0) {
+        o.insert("ringBattery", m_ringBattery);
+        o.insert("batteryTime", double(m_batteryTime));
+    }
     o.insert(QStringLiteral("hourlyDays"), m_hourlyDays);
 
     QSaveFile f(settingsPath());
@@ -384,6 +396,18 @@ void OuraController::setHourlyHrJson(const QString &json)
     }
 }
 
+// Only retain a percentage and sample time. Older synced events must not
+// overwrite a more recent authenticated reading from pair or refresh.
+bool OuraController::rememberBattery(int percent, qint64 timestamp)
+{
+    if (percent < 0 || percent > 100 || timestamp < 0 || timestamp < m_batteryTime
+            || timestamp > QDateTime::currentMSecsSinceEpoch()) return false;
+    m_ringBattery = percent;
+    m_batteryTime = timestamp;
+    emit ringBatteryChanged();
+    return true;
+}
+
 void OuraController::setRingInfoJson(const QString &json)
 {
     if (m_ringInfoJson != json) {
@@ -412,6 +436,12 @@ void OuraController::setDemoModeProperty(bool enabled)
 void OuraController::setRingAddressProperty(const QString &address)
 {
     if (m_ringAddress != address) {
+        m_lastAttempt = 0;
+        m_lastSync = 0;
+        emit lastSyncChanged();
+        m_ringBattery = -1;
+        m_batteryTime = 0;
+        emit ringBatteryChanged();
         m_ringAddress = address;
         emit ringAddressChanged();
     }
@@ -519,7 +549,7 @@ void OuraController::deliverTaskResult(bool ok, const QJsonObject &data, const Q
     if (!m_currentTask.args.isEmpty()) {
         // Keep identifiers, credentials, health data and raw helper errors out of logs.
         const QString command = m_currentTask.args.first();
-        if (command == "pair" || command == "scan" || command == "info") {
+        if (command == "pair" || command == "scan" || command == "info" || command == "sync") {
             const char *result = ok ? "ok" : error.contains("timed out") ? "timeout"
                 : error.contains("Bluetooth pairing") ? "system pairing failed"
                 : error.contains("Scan again") ? "device unavailable" : "failed";
@@ -587,6 +617,21 @@ void OuraController::runSummaryTask()
             return;
         }
         if (ok) {
+            // The database survives Forget Ring and may belong to another
+            // device. Only use its fallback reading for a matching identity.
+            const auto device = data.value("device").toObject();
+            const auto serial = device.value("serial").toString();
+            const auto mac = device.value("mac").toString().replace(':', '_');
+            const bool match = (!serial.isEmpty() && serial != "unknown"
+                                && m_ringName.endsWith(" " + serial))
+                || (mac.size() == 17 && m_ringAddress.endsWith("/dev_" + mac, Qt::CaseInsensitive));
+            if (m_hasKey && !m_ringAddress.isEmpty() && match) {
+                const double age = device.value("battery_fresh_hours").toDouble(-1);
+                const qint64 now = QDateTime::currentMSecsSinceEpoch();
+                const qint64 sample = age >= 0 && age < now / 3600000.0
+                        ? now - qint64(age * 3600000) : 0;
+                rememberBattery(device.value("battery_pct").toInt(-1), sample);
+            }
             setSummaryJson(compactJson(data));
         } else {
             setSummaryJson(QString());
@@ -639,6 +684,10 @@ void OuraController::runInfoTask()
     task.args << QStringLiteral("--timeout") << QStringLiteral("20");
     task.onResult = [this](bool ok, const QJsonObject &data, const QString &error) {
         if (ok) {
+            if (data.value("authenticated").toBool()
+                    && rememberBattery(data.value("battery_percent").toInt(-1),
+                                       QDateTime::currentMSecsSinceEpoch()))
+                saveSettings();
             setRingInfoJson(compactJson(data));
         } else {
             setErrorText(error);
@@ -677,6 +726,8 @@ void OuraController::initialize()
 {
     loadSettings();
     loadTags();
+    emit autoSyncChanged();
+    emit lastSyncChanged();
     emit activityPreferencesChanged();
     emit rotateCoverChanged();
     emit stepGoalChanged();
@@ -697,7 +748,7 @@ void OuraController::initialize()
         loadDemoSummary();
         loadDemoHourly();
     } else if (QFile::exists(dbPath())) {
-        // Offline refresh only; never auto-connect to BLE on startup.
+        // Load local history before the scheduler requests Bluetooth.
         runSummaryTask();
         runHourlyTask();
     }
@@ -782,6 +833,8 @@ void OuraController::pairRing(const QString &address, const QString &name)
         const QString trimmedName = name.trimmed();
         setRingNameProperty(trimmedName.isEmpty() ? QStringLiteral("Oura Ring") : trimmedName);
         setRingInfoJson(compactJson(data));
+        if (data.value("authenticated").toBool())
+            rememberBattery(data.value("battery_percent").toInt(-1), QDateTime::currentMSecsSinceEpoch());
         updateHasKey(); // helper saved oura.key
         saveSettings();
         if (data.value(QStringLiteral("authenticated")).toBool()) {
@@ -804,8 +857,29 @@ void OuraController::refreshInfo()
     runInfoTask();
 }
 
+void OuraController::setAutoSync(bool enabled)
+{
+    if (enabled == m_autoSync) return;
+    m_autoSync = enabled;
+    if (!saveSettings()) m_autoSync = !enabled;
+    emit autoSyncChanged();
+}
+
+bool OuraController::syncIfDue()
+{
+    if (!m_autoSync || m_demoMode || m_busy || m_liveActive || m_ringAddress.isEmpty()
+            || !m_hasKey || !keyFileUsable()) return false;
+    // In-memory throttle only. Each new app launch gets a fresh attempt.
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (m_lastAttempt > 0 && now >= m_lastAttempt && now - m_lastAttempt < 5 * 60000)
+        return false;
+    startSync(true);
+    return true;
+}
+
 void OuraController::syncNow()
 {
+    if (m_busy || m_liveActive || m_demoMode) return;
     setErrorText(QString());
     if (m_ringAddress.isEmpty()) {
         setErrorText(QStringLiteral("Scan and pair your ring first"));
@@ -816,6 +890,12 @@ void OuraController::syncNow()
         return;
     }
 
+    startSync(false);
+}
+
+void OuraController::startSync(bool automatic)
+{
+    m_lastAttempt = QDateTime::currentMSecsSinceEpoch();
     HelperTask task;
     task.busyText = QStringLiteral("Syncing...");
     task.args << QStringLiteral("sync")
@@ -823,27 +903,27 @@ void OuraController::syncNow()
               << QStringLiteral("--key-file") << keyPath()
               << QStringLiteral("--db") << dbPath()
               << QStringLiteral("--timeout") << QStringLiteral("20");
-    task.onResult = [this](bool ok, const QJsonObject &data, const QString &error) {
+    task.onResult = [this, automatic](bool ok, const QJsonObject &data, const QString &error) {
         if (!ok) {
-            QString msg = error;
-            if (msg.contains(QLatin1String("auth"), Qt::CaseInsensitive)) {
-                msg += QStringLiteral(" Hint: factory-reset the ring and pair again, "
-                                      "or import the ring key from Settings.");
+            if (automatic) {
+                if (!m_demoMode) setInfoText(tr("Automatic sync failed. Choose Sync now to retry."));
+            } else {
+                setErrorText(error);
             }
-            setErrorText(msg);
             return;
         }
+        m_lastSync = QDateTime::currentMSecsSinceEpoch();
+        emit lastSyncChanged();
+        rememberBattery(data.value("battery_percent").toInt(-1), m_lastSync);
+        saveSettings();
+        if (m_demoMode) return;
         const QJsonValue inserted = data.value(QStringLiteral("events_inserted"));
         int count = inserted.isDouble() ? inserted.toInt()
                                         : data.value(QStringLiteral("events_received")).toInt();
         setInfoText(QStringLiteral("Synced %1 new events").arg(count));
-        // Chained offline refreshes; queued while sync's result is delivered,
-        // so `busy` stays true across the whole chain.
-        if (!m_demoMode) {
-            runSummaryTask();
-            runHourlyTask();
-        }
-        runInfoTask();
+        // Reuse the battery reading from the sync connection.
+        runSummaryTask();
+        runHourlyTask();
     };
     enqueueTask(task);
 }

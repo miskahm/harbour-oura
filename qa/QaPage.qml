@@ -324,6 +324,7 @@ Page {
     function checkFeatures(p) {
         if (currentName === "SettingsPage.qml") {
             if (featureStep === 0) {
+                tap(findNamed(p, "autoSyncSwitch"));
                 tap(findNamed(p, "restModeSwitch"));
                 tap(findNamed(p, "calorieSwitch"));
                 findNamed(p, "maxHeartRateField").text = "184";
@@ -331,7 +332,7 @@ Page {
                 featureStep++;
                 return true;
             }
-            if (!oura.restMode || !oura.hideCalories || oura.maxHeartRate !== 184)
+            if (oura.autoSync || !oura.restMode || !oura.hideCalories || oura.maxHeartRate !== 184)
                 log("PREFERENCE_ERROR rest=" + oura.restMode + " hide=" + oura.hideCalories + " max=" + oura.maxHeartRate);
         }
         if (currentName === "TagsPage.qml") {
@@ -380,7 +381,7 @@ Page {
 
     function stepInner() {
         if (ticks === 1 && !oura.demoMode && oura.tags["2026-12-24"]) {
-            if (!setupSeen && oura.tags["2026-12-24"][0] === "QA saved" && oura.restMode
+            if (!setupSeen && !oura.autoSync && oura.tags["2026-12-24"][0] === "QA saved" && oura.restMode
                     && oura.hideCalories && oura.maxHeartRate === 184
                     && oura.changeTag("2026-12-24", "QA saved", false))
                 log("RESTART_OK");
@@ -573,10 +574,17 @@ Page {
                 state = 7;
                 return;
             }
+            if (coverObj.showBattery) log("COVER_ERROR real battery in demo or unpaired state");
+            coverObj.battery = 100;
             log("COVER_CREATED");
             state = 6;
         } else if (state === 6) {
             if (coverObj.activityFooter().indexOf("kcal") >= 0) log("COVER_ERROR calories");
+            var percent = findNamed(coverObj, "coverPercent");
+            if (!percent || percent.text !== "~100%" || percent.truncated)
+                log("COVER_ERROR battery label");
+            if (coverObj.latestNight && coverObj.sleepLine().indexOf("asleep") < 0)
+                log("COVER_ERROR sleep duration");
             inspectRoot("COVER_" + coverObj.slide, coverObj, coverObj);
             if (coverObj.availableSlides.indexOf(coverObj.slide) + 1 < coverObj.slideCount) {
                 coverObj.advanceManually(1);

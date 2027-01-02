@@ -29,13 +29,13 @@ mkdir state
 chown defaultuser:defaultuser state
 run_ui_test() {
     runuser -u defaultuser -- env XDG_RUNTIME_DIR="$runtime" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/dbus/user_bus_sock" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/dbus/user_bus_socket" \
         WAYLAND_DISPLAY=../../display/wayland-0 QT_QPA_PLATFORM=wayland EGL_PLATFORM=wayland \
         QSG_RENDER_LOOP=basic QT_WAYLAND_COMPOSITOR_NO_THROTTLE=1 \
         QT_WAYLAND_DISABLE_WINDOWDECORATION=1 QT_WAYLAND_FORCE_DPI=96 "$@"
 }
 runtime=/run/user/$(id -u defaultuser)
-run_ui_test env QA_UI_BUS="unix:path=$runtime/dbus/user_bus_sock" \
+run_ui_test env QA_UI_BUS="unix:path=$runtime/dbus/user_bus_socket" \
     dbus-run-session -- python3 -B forget.py --phone
 cp qa-main.qml qml/harbour-oura.qml
 run_ui_test bash -s <<'USER'
