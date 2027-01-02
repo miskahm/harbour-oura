@@ -25,7 +25,7 @@
 //! highest beat actually measured, and the mean of every beat in between. There is no
 //! open/close — a heart rate is not a share price, and "the first beat of the hour"
 //! carries no information the range and the mean do not. Only `hrv_event` carries
-//! per-sample spacing (`interval_min`), so its samples are placed at `ds + i·interval`;
+//! per-sample spacing (`interval_min`), so its samples end at the packet timestamp;
 //! the beat streams have no per-sample timestamps and sit at their event's time, which
 //! is honest — an event covers seconds, not hours.
 //!
@@ -47,6 +47,13 @@ use oura_store::storage::Store;
 /// stretch a candle.
 pub(super) const MIN_BPM: f64 = 30.0;
 pub(super) const MAX_BPM: f64 = 240.0;
+
+pub(super) fn latest_green_bpm(bpms: &[Value]) -> Option<f64> {
+    bpms.iter()
+        .rev()
+        .filter_map(Value::as_f64)
+        .find(|bpm| (MIN_BPM..=MAX_BPM).contains(bpm))
+}
 
 const HOUR: i64 = 3600;
 
@@ -162,31 +169,47 @@ pub fn hr_bins(
         let Some(bpms) = v["hr_bpm"].as_array() else {
             continue;
         };
-        // hrv_event packs `interval_min`-minute averages that walk back from the
-        // event's ring timestamp (its last sample); green beat estimates all share
-        // the stamp (step 0). See `packed_series`.
-        let is_avg = *tag == 0x5d;
-        let step_ds = if is_avg { crate::hrv_step_ds(&v) } else { 0 };
-        for (sample_ds, bpm) in crate::packed_series(*ds, bpms, step_ds) {
+        if *tag == 0x80 {
+            // All green estimates share one timestamp. Resolve it once, skipping
+            // undated boots just as the main summary does.
+            let point = clock.resolve(*ds, *cu);
+            if !point.source.is_dated() {
+                continue;
+            }
+            let at = point.unix;
+            let Some(last) = latest_green_bpm(bpms) else {
+                continue;
+            };
+            if latest.is_none_or(|(current, _)| at > current) {
+                latest = Some((at, last));
+            }
+            let bar = bins.entry(bucket_start(at, tz, span)).or_default();
+            for bpm in bpms.iter().filter_map(Value::as_f64) {
+                if (MIN_BPM..=MAX_BPM).contains(&bpm) {
+                    bar.add(bpm);
+                }
+            }
+            continue;
+        }
+        // Firmware averages can span several slots or a clock discontinuity.
+        for (sample_ds, bpm) in crate::packed_series(*ds, bpms, crate::hrv_step_ds(&v)) {
             if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
                 continue;
             }
-            let at = clock.unix_s(sample_ds, *cu);
-            let bar = bins.entry(bucket_start(at, tz, span)).or_default();
+            let point = clock.resolve(sample_ds, *cu);
+            if !point.source.is_dated() {
+                continue;
+            }
+            let bar = bins.entry(bucket_start(point.unix, tz, span)).or_default();
             bar.add(bpm);
-            if is_avg {
-                bar.averages += 1;
-            }
-            if !is_avg && latest.is_none_or(|(current, _)| at > current) {
-                latest = Some((at, bpm));
-            }
+            bar.averages += 1;
         }
     }
 
     // Live exercise samples use the phone clock. Keep them out of the
     // synchronized latest value and the nightly HR/HRV calculations.
     let mut recordings = crate::workout::Recordings::default();
-    store.visit_workout_history(|unix, bpm, start| {
+    store.visit_workout_history(|_, unix, bpm, start| {
         if start {
             recordings.split();
         }
@@ -373,6 +396,38 @@ mod tests {
         std::fs::remove_file(db).unwrap();
     }
 
+    #[test]
+    fn untrusted_ring_times_never_create_hourly_bars_or_latest_pulse() {
+        use oura_protocol::events::RingEvent;
+        let dir = std::env::temp_dir().join(format!("oura-untrusted-hr-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let db = dir.join("oura.db");
+        // A lone packet has only a download-time fallback. A whole boot
+        // drained at once is undated. Neither supports a timed reading.
+        for (timestamp, tag) in [(100, 0x80), (700_000, 0x5d)] {
+            let store = Store::open(&db).unwrap();
+            store
+                .insert_event(
+                    "S1",
+                    &RingEvent {
+                        tag,
+                        name: oura_protocol::events::event_name(tag),
+                        timestamp,
+                        body: vec![0],
+                        decoded: Some(json!({"hr_bpm":[70, 71]})),
+                    },
+                )
+                .unwrap();
+            drop(store);
+            let hourly = hourly_hr(&db, 0, 0).unwrap();
+            assert_eq!(hourly["hours"], json!([]));
+            assert!(hourly["latest"].is_null());
+            let summary = crate::build_summary(&db, 0, &crate::NoModelRunner).unwrap();
+            assert!(summary["vitals"]["hr"].is_null());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// End to end over a real store: three sources, three hours, one bar each.
     #[test]
     fn groups_beats_into_local_hours() {
@@ -415,12 +470,12 @@ mod tests {
                 36_000,
                 json!({ "hr_bpm": [60, 70] }),
             );
-            // +2 h: one beat, and an implausible value the gate must drop
+            // +2 h: two beats, then an implausible value the gate must drop.
             push(
                 0x80,
                 "green_ibi_quality_event",
                 72_000,
-                json!({ "hr_bpm": [50, 500] }),
+                json!({ "hr_bpm": [48, 50, 500] }),
             );
             // firmware 5-minute averages. The event stamp is the packet's last sample
             // (+3:05), so [40, 45] walk back to +3:00 and +3:05 — both in hour +3.
@@ -446,7 +501,7 @@ mod tests {
         assert_eq!(hours[0]["min"], 60.0);
         assert_eq!(hours[0]["max"], 70.0);
         assert_eq!(hours[0]["count"], 2);
-        assert_eq!(hours[1]["min"], 50.0, "500 bpm must be gated out: {v}");
+        assert_eq!(hours[1]["min"], 48.0);
         assert_eq!(hours[1]["max"], 50.0);
         assert_eq!(hours[2]["min"], 40.0);
         assert_eq!(
@@ -460,6 +515,9 @@ mod tests {
         assert_eq!(starts[2] - starts[1], HOUR);
         // `latest` mirrors the dashboard cell: newest green-LED estimate only
         assert_eq!(v["latest"]["bpm"], 50.0, "{v}");
+        let summary = crate::build_summary(&db, 0, &crate::NoModelRunner).unwrap();
+        assert_eq!(v["latest"]["bpm"], summary["vitals"]["hr"]["latest"]);
+        assert_eq!(v["latest"]["unix"], summary["vitals"]["hr"]["at_unix"]);
 
         let _ = std::fs::remove_file(&db);
     }

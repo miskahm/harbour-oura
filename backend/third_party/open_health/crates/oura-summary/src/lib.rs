@@ -2142,8 +2142,9 @@ pub fn build_summary(
     let name_of = |tag: u8| oura_protocol::events::event_name(tag);
     for (ds, tag, jstr, cu) in &events {
         let n = name_of(*tag);
-        let dated = is_dated(*ds, *cu);
-        if dated && unix_s_at(*ds, *cu) >= recent_cut_unix {
+        let point = clock.resolve(*ds, *cu);
+        let dated = point.source != ring_time::ClockSource::Undated;
+        if dated && point.unix >= recent_cut_unix {
             present_recent.insert(n);
         }
         if !dated && n != "bedtime_period" {
@@ -2220,19 +2221,14 @@ pub fn build_summary(
                 // firmware's quality gate accepted. Surface its newest value as the
                 // latest synchronized HR; raw IBI-derived values are too noisy for a
                 // user-facing "current" measurement.
-                if n == "green_ibi_quality_event" {
-                    let point = clock.resolve(*ds, *cu);
-                    if point.source.is_dated() {
-                        stress.pulse(point.unix, &v);
-                    }
-                    if let Some(bpm) = v["hr_bpm"]
-                        .as_array()
-                        .and_then(|values| values.iter().rev().find_map(Value::as_f64))
-                        .filter(|bpm| (30.0..=240.0).contains(bpm))
-                    {
-                        let at = unix_s_at(*ds, *cu);
-                        if latest_hr.map_or(true, |(current, _)| at > current) {
-                            latest_hr = Some((at, bpm));
+                if n == "green_ibi_quality_event" && point.source.is_dated() {
+                    stress.pulse(point.unix, &v);
+                    if latest_hr.is_none_or(|(current, _)| point.unix > current) {
+                        if let Some(bpm) = v["hr_bpm"]
+                            .as_array()
+                            .and_then(|values| hourly_hr::latest_green_bpm(values))
+                        {
+                            latest_hr = Some((point.unix, bpm));
                         }
                     }
                 }
@@ -2336,11 +2332,8 @@ pub fn build_summary(
             .map(|(idx, _)| idx)
     };
     for (ds, tag, jstr, cu) in &events {
-        if !is_dated(*ds, *cu) {
-            continue;
-        }
         // Avoid a linear search through nights and JSON decoding for unrelated packets.
-        if !matches!(*tag, 0x47 | 0x5d | 0x6a | 0x6f | 0x75 | 0x8b) {
+        if !matches!(*tag, 0x47 | 0x5d | 0x6a | 0x6f | 0x75 | 0x8b) || !is_dated(*ds, *cu) {
             continue;
         }
         let Some(idx) = find_night(*ds, *cu, &nights) else {
@@ -2778,24 +2771,22 @@ pub fn build_summary(
         if name_of(*tag) != "activity_information" || !jstr.contains("\"met\"") {
             continue;
         }
-        if !is_dated(*ds, *cu) {
+        let point = clock.resolve(*ds, *cu);
+        if !point.source.is_dated() {
             continue;
         }
         if let Ok(v) = serde_json::from_str::<Value>(jstr) {
             if let Some(met) = v["met"].as_array() {
                 // Short 0x50 packets advance by the CURRENT bin count. Treat
                 // the stamp as the final minute and resolve this clock only once.
-                let point = clock.resolve(*ds, *cu);
                 let end = point.unix;
                 for (stamp, mv) in packed_series(*ds, met, 600) {
                     let unix = end - (*ds - stamp) as f64 / 10.0;
-                    if point.source.is_dated() && unix >= stress.cutoff() as f64 {
+                    if unix >= stress.cutoff() as f64 {
                         stress.movement(unix, mv);
                         training.record(unix, mv);
                     }
-                    if point.source.is_dated() {
-                        movement.record(unix, mv);
-                    }
+                    movement.record(unix, mv);
                 }
             }
         }
@@ -2817,16 +2808,19 @@ pub fn build_summary(
     }
     let mut workout_minutes = std::collections::BTreeSet::new();
     let mut recordings = workout::Recordings::default();
-    let workouts_ok = store.visit_workout_history(|t, bpm, start| {
+    let source = store.single_event_source().ok().flatten();
+    let single_ring = source.is_some();
+    let workouts_ok = store.visit_workout_history(|serial, t, bpm, start| {
+        let matches = source.as_deref().map(str::as_bytes) == Some(serial)
+            && !serial.is_empty() && serial != b"unknown";
         if start { recordings.split(); }
         if (hourly_hr::MIN_BPM..=hourly_hr::MAX_BPM).contains(&bpm) {
-            recordings.push(t, bpm.round() as u16);
+            recordings.push_for_source(t, bpm.round() as u16, matches);
         }
-        if t >= stress.cutoff().min(recent_cut_unix as i64) {
+        if matches && t >= stress.cutoff().min(recent_cut_unix as i64) {
             workout_minutes.insert(t.div_euclid(60));
         }
     }).is_ok();
-    let single_ring = store.single_event_source().unwrap_or(false);
     let stress = stress.report(&nights_json, &workout_minutes, workouts_ok && single_ring);
     let training = training.report(single_ring);
     let single = workouts_ok && single_ring;
@@ -2837,10 +2831,8 @@ pub fn build_summary(
     };
     let mut workout_energy = serde_json::Map::new();
     if single {
-        for recording in recordings.finish(tz, None) {
-            if let (Some(start), Some(seconds)) = (recording["start_unix"].as_i64(), recording["elapsed_s"].as_i64()) {
-                workout_energy.insert(start.to_string(), movement.energy(start, seconds, weight));
-            }
+        for (start, seconds) in recordings.energy_windows() {
+            workout_energy.insert(start.to_string(), movement.energy(start, seconds, weight));
         }
     }
     for sess in activity.iter_mut() {

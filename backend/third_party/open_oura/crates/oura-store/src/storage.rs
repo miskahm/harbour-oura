@@ -365,9 +365,9 @@ impl Store {
     }
 
     /// Personal comparisons cannot safely combine different wearers.
-    pub fn single_event_source(&self) -> Result<bool> {
+    pub fn single_event_source(&self) -> Result<Option<String>> {
         Ok(self.conn.query_row(
-            "SELECT count(*) = 1 FROM (SELECT DISTINCT serial FROM events LIMIT 2)",
+            "SELECT CASE WHEN count(*) = 1 THEN min(serial) END FROM (SELECT DISTINCT serial FROM events LIMIT 2)",
             [], |r| r.get(0),
         )?)
     }
@@ -495,7 +495,7 @@ impl Store {
 
     /// Visit saved workout samples in recording order. Explicit stream starts
     /// separate short pauses. A device change always starts a new recording.
-    pub fn visit_workout_history(&self, mut visit: impl FnMut(i64, f64, bool)) -> Result<()> {
+    pub fn visit_workout_history(&self, mut visit: impl FnMut(&[u8], i64, f64, bool)) -> Result<()> {
         let mut stmt = self.conn.prepare(
             "SELECT serial, captured_unix, value, kind='workout_start' FROM readings
              WHERE kind='workout_start' OR (kind='heart_rate_workout' AND unit='bpm')
@@ -518,7 +518,7 @@ impl Store {
                 serial.extend_from_slice(device);
                 start = true;
             }
-            visit(row.get(1)?, row.get(2)?, start);
+            visit(device, row.get(1)?, row.get(2)?, start);
             start = false;
         }
         Ok(())

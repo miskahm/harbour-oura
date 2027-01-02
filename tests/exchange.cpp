@@ -8,12 +8,13 @@ int main()
     auto data = QJsonDocument::fromJson(R"({"activity_daily":{"2026-12-24":{"steps":7200,"estimated_steps":7160,"active_kcal":310,"step_windows":{"1":3150,"2":1500}}}})").object();
     const auto day = [&] { return data.value("activity_daily").toObject().value("2026-12-24").toObject(); };
     for (int repeat = 0; repeat < 2; ++repeat) {
-        adjustReviewedSteps(data, {{"1","confirmed:cycle"},{"2","confirmed:swim"}});
+        assert(adjustReviewedSteps(data, {{"1","confirmed:cycle"},{"2","confirmed:swim"}}) == (repeat == 0));
         assert(day().value("steps").toInt() == 2500);
         assert(day().value("distance_m").toInt() == 1905);
         assert(day().value("active_kcal").toInt() == 310);
     }
-    adjustReviewedSteps(data, {{"1","confirmed:run"},{"2","dismissed"}});
+    assert(adjustReviewedSteps(data, {{"1","confirmed:run"},{"2","dismissed"}}));
+    assert(!adjustReviewedSteps(data, {}));
     assert(day().value("steps").toInt() == 7200 && !day().contains("excluded_steps"));
     QTemporaryDir tmp;
     assert(tmp.isValid());

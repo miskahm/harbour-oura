@@ -116,7 +116,9 @@ assert summary["vitals"]["hrv"]["latest"] is not None
 assert summary["device"]["serial"] == "DEMO0001"
 assert summary["symptoms"]["available"] is True
 assert len(hourly["hours"]) > 0
-assert hourly["latest"] is not None
+hr = summary["vitals"]["hr"]
+assert hourly["latest"] == {"bpm":hr["latest"], "unix":hr["at_unix"]}
+assert hr["latest"] == 67
 w = hourly["workouts"][0]
 assert (w["avg"], w["peak"], w["samples"]) == (130, 174, 118)
 assert sum(w["seconds_by_bpm"].values()) == w["covered_s"] == 580
@@ -166,6 +168,18 @@ assert estimate(weightKg=None) == default
 assert estimate(useForEstimates=False) == default
 settings.unlink()
 print("ok   profile opt-in and recalculation")
+
+# Sync and live recording can be from different rings.
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("UPDATE readings SET serial='OTHER' WHERE kind IN ('workout_start','heart_rate_workout')")
+foreign = recalculate()
+assert foreign["workout_energy"] == {}
+for key in ("training", "route_motion"):
+    assert foreign[key] == summary[key], key
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("UPDATE readings SET serial=(SELECT serial FROM events LIMIT 1) WHERE serial='OTHER'")
+assert recalculate()["workout_energy"] == summary["workout_energy"]
+print("ok   workout energy requires matching ring")
 
 # One ratio-only night and nine with both sources, all on the same demo ring.
 with sqlite3.connect(root / "oura.db") as db:
@@ -236,7 +250,9 @@ fresh = Path(sys.argv[3])
 expected = json.loads((fresh / "demo_summary.json").read_text())
 for key in ("training", "stress", "activity_suggestions", "activity_daily", "workout_energy", "route_motion"):
     assert s[key] == expected[key], f"Stale demo_summary.json section: {key}"
-assert h["workouts"] == json.loads((fresh / "demo_hourly_hr.json").read_text())["workouts"]
+expected_hourly = json.loads((fresh / "demo_hourly_hr.json").read_text())
+for key in ("workouts", "latest", "hours"):
+    assert h[key] == expected_hourly[key], f"Stale demo_hourly_hr.json section: {key}"
 print("ok   bundled demo matches generated feature data")
 PY
 

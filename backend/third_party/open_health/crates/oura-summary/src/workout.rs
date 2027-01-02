@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Default)]
 struct Recording {
+    matches_source: bool,
     first: i64,
     last: i64,
     previous: u16,
@@ -29,6 +30,10 @@ impl Recordings {
     }
 
     pub fn push(&mut self, time: i64, bpm: u16) {
+        self.push_for_source(time, bpm, false);
+    }
+
+    pub fn push_for_source(&mut self, time: i64, bpm: u16, matches_source: bool) {
         // Legacy histories lack explicit boundaries. Split on a clock reset
         // or a gap longer than one minute. Never bridge a stale live reading.
         if self
@@ -39,6 +44,7 @@ impl Recordings {
             self.split();
         }
         let r = self.current.get_or_insert_with(|| Recording {
+            matches_source,
             first: time,
             last: time,
             ..Default::default()
@@ -52,6 +58,19 @@ impl Recordings {
         r.peak = r.peak.max(bpm);
         r.sum += u64::from(bpm);
         r.samples += 1;
+    }
+
+    pub fn energy_windows(mut self) -> Vec<(i64, i64)> {
+        self.split();
+        // Energy is keyed only by start time in QML. Skip ambiguous keys
+        // even if one of two simultaneous recordings matches the ring.
+        self.recent
+            .iter()
+            .filter(|r| {
+                r.matches_source && self.recent.iter().filter(|s| s.first == r.first).count() == 1
+            })
+            .map(|r| (r.first, r.last - r.first))
+            .collect()
     }
 
     pub fn finish(mut self, tz: f64, cutoff: Option<i64>) -> Vec<Value> {
@@ -77,6 +96,17 @@ impl Recordings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn energy_requires_unique_start_and_matching_source() {
+        let mut r = Recordings::default();
+        for (start, matched) in [(0, true), (0, false), (100, false), (200, true)] {
+            r.split();
+            r.push_for_source(start, 90, matched);
+            r.push_for_source(start + 5, 95, matched);
+        }
+        assert_eq!(r.energy_windows(), vec![(200, 5)]);
+    }
+
     #[test]
     fn coverage_excludes_gaps_and_duplicate_seconds() {
         let mut r = Recordings::default();

@@ -23,7 +23,16 @@ function compare(row, runs) {
     if (length < 1) return null
     var end = start + length
     var seen = 0, moving = 0, steps = 0
-    for (var i = 0; i < runs.length; ++i) {
+    // The helper emits sorted, non-overlapping UTC runs. Find the first
+    // run ending after the start, including one spanning the boundary.
+    var lo = 0, hi = runs.length
+    while (lo < hi) {
+        var mid = Math.floor((lo + hi) / 2)
+        var candidate = runs[mid]
+        if (candidate[0] + candidate[1] <= start) lo = mid + 1
+        else hi = mid
+    }
+    for (var i = lo; i < runs.length; ++i) {
         var run = runs[i]
         if (run[0] >= end) break
         var count = Math.min(end, run[0] + run[1]) - Math.max(start, run[0])

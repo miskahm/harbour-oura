@@ -275,17 +275,26 @@ bool OuraController::reviewActivity(const QString &id, const QString &decision)
             || (!decision.isEmpty() && !QRegExp("confirmed(:(walk|run|cycle|strength|other|swim))?|dismissed").exactMatch(decision))
             || (!m_demoMode && !m_hasKey)) return false;
     auto &reviews = m_demoMode ? m_demoReviews : m_activityReviews;
+    const QString prior = reviews.value(id).toString();
+    if (decision == prior) return true;
+    bool recalculate = excludesSteps(prior) != excludesSteps(decision);
     const auto previous = reviews;
     if (decision.isEmpty()) reviews.remove(id);
     else reviews.insert(id, decision);
     // UTC start seconds sort chronologically. Bound storage across syncs.
-    while (reviews.size() > 256) reviews.erase(reviews.begin());
+    while (reviews.size() > 256) {
+        recalculate |= excludesSteps(reviews.constBegin().value().toString());
+        reviews.erase(reviews.begin());
+    }
     if (!m_demoMode && !saveSettings()) {
         reviews = previous;
         return false;
     }
     emit activityReviewsChanged();
-    setSummaryJson(m_summaryJson);
+    if (recalculate && !m_summaryJson.isEmpty()) {
+        auto summary = QJsonDocument::fromJson(m_summaryJson.toUtf8()).object();
+        if (adjustReviewedSteps(summary, reviews)) setSummaryJson(compactJson(summary));
+    }
     return true;
 }
 
@@ -466,18 +475,19 @@ void OuraController::setInfoText(const QString &text)
     }
 }
 
+// The helper and demo loader already return a parsed document. Serialize
+// once, after applying any saved reviews, without keeping a second copy.
+void OuraController::applySummary(QJsonObject summary)
+{
+    const auto reviews = activityReviews();
+    if (!reviews.isEmpty()) adjustReviewedSteps(summary, reviews);
+    setSummaryJson(compactJson(summary));
+}
+
 void OuraController::setSummaryJson(const QString &json)
 {
-    QString updated = json;
-    if (!json.isEmpty()) {
-        auto summary = QJsonDocument::fromJson(json.toUtf8()).object();
-        if (summary.contains("activity_daily")) {
-            adjustReviewedSteps(summary, activityReviews());
-            updated = compactJson(summary);
-        }
-    }
-    if (m_summaryJson != updated) {
-        m_summaryJson = updated;
+    if (m_summaryJson != json) {
+        m_summaryJson = json;
         emit summaryJsonChanged();
     }
 }
@@ -734,7 +744,7 @@ void OuraController::runSummaryTask()
             }
             auto summary = data;
             if (!match || !m_hasKey || m_ringAddress.isEmpty()) summary.remove("cardio");
-            setSummaryJson(compactJson(summary));
+            applySummary(summary);
         } else {
             setSummaryJson(QString());
             if (error.contains(QLatin1String("no decoded events"), Qt::CaseInsensitive)) {
@@ -806,7 +816,7 @@ void OuraController::loadDemoSummary()
         setErrorText(QStringLiteral("Demo fixture unavailable: %1").arg(error));
         return;
     }
-    setSummaryJson(compactJson(obj));
+    applySummary(obj);
 }
 
 void OuraController::loadDemoHourly()

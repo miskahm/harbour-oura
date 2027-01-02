@@ -52,6 +52,10 @@ int main(int argc, char **argv)
             puts(R"({"ok":true,"data":{"events_inserted":2,"battery_percent":0}})");
             return 0;
         }
+        if (cmd == "summary" && qEnvironmentVariableIsSet("OURA_TEST_STEPS")) {
+            puts(R"({"ok":true,"data":{"activity_daily":{"2026-12-24":{"steps":7200,"estimated_steps":7160,"step_windows":{"1798126200":3150}}}}})");
+            return 0;
+        }
         if (cmd == "summary" || cmd == "hourly-hr") {
             puts(R"({"ok":true,"data":{"device":{"serial":"TEST","battery_pct":42,"battery_fresh_hours":2}}})");
             return 0;
@@ -89,6 +93,26 @@ int main(int argc, char **argv)
         assert(c.reviewActivity("1798126200", "confirmed:run"));
         assert(!c.reviewActivity("1798126200", "confirmed:invalid"));
         assert(c.activityReviews().value("1798126200").toString() == "confirmed:run");
+        qputenv("OURA_TEST_STEPS", "1");
+        writeFixture(C::dbPath(), {});
+        c.refreshSummary();
+        until([&] { return !c.busy() && c.summaryJson().contains("step_windows"); });
+        auto steps = [&]() {
+            return QJsonDocument::fromJson(c.summaryJson().toUtf8()).object()
+                .value("activity_daily").toObject().value("2026-12-24").toObject().value("steps").toInt();
+        };
+        int changes = 0;
+        QObject::connect(&c, &C::summaryJsonChanged, &c, [&] { ++changes; });
+        assert(c.reviewActivity("1798126200", "dismissed"));
+        assert(steps() == 7200 && changes == 0);
+        assert(c.reviewActivity("1798126200", "confirmed:cycle"));
+        assert(steps() == 4000 && changes == 1);
+        assert(c.reviewActivity("1798126200", "confirmed:swim"));
+        c.refreshSummary();
+        until([&] { return !c.busy(); });
+        assert(steps() == 4000 && changes == 1);
+        assert(c.reviewActivity("1798126200", ""));
+        assert(steps() == 7200 && changes == 2);
         c.setDemoMode(true);
         assert(c.activityReviews().isEmpty());
         assert(bus.registerService(name));

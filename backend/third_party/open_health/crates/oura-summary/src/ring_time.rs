@@ -226,6 +226,7 @@ impl ClockBuilder {
         for epoch in &mut epochs {
             epoch.anchors.sort_unstable();
             epoch.ring_anchors.sort_unstable();
+            epoch.boots.sort_unstable();
         }
         let mut anchor_offsets_ds = epochs
             .iter()
@@ -280,11 +281,17 @@ impl RingClock {
         if epoch.ring_anchors.is_empty() {
             return &epoch.anchors;
         }
-        let boot_before = epoch.boots.iter().copied().filter(|&b| b <= ds).max();
-        let boot_after = epoch.boots.iter().copied().filter(|&b| b > ds).min();
-        let ring_in_same_segment = epoch.ring_anchors.iter().any(|&(a, _)| {
-            boot_before.is_none_or(|b| a >= b) && boot_after.is_none_or(|b| a < b)
-        });
+        if epoch.boots.is_empty() {
+            return &epoch.ring_anchors;
+        }
+        let segment = epoch.boots.partition_point(|&b| b <= ds);
+        let start = epoch.boots[..segment].last().copied().unwrap_or(i64::MIN);
+        let end = epoch.boots.get(segment);
+        let first = epoch.ring_anchors.partition_point(|&(a, _)| a < start);
+        let ring_in_same_segment = epoch
+            .ring_anchors
+            .get(first)
+            .is_some_and(|(a, _)| end.is_none_or(|b| a < b));
         if ring_in_same_segment {
             &epoch.ring_anchors
         } else {
@@ -292,11 +299,34 @@ impl RingClock {
         }
     }
 
+    // The nearest anchor is one of the two neighbors at the insertion point.
+    // As with min_by_key on sorted anchors, ties favor the earlier counter,
+    // then the earliest Unix time for duplicate counters.
+    fn nearest(anchors: &[(i64, i64)], ds: i64, idx: usize) -> Option<(i64, i64)> {
+        let before = anchors[..idx].last();
+        let after = anchors.get(idx);
+        let Some(&(prev, unix)) = before else {
+            return after.copied();
+        };
+        if after.is_some_and(|&(next, _)| next.abs_diff(ds) < prev.abs_diff(ds)) {
+            return after.copied();
+        }
+        if idx > 1 && anchors[idx - 2].0 == prev {
+            let first = anchors[..idx].partition_point(|&(a, _)| a < prev);
+            return Some(anchors[first]);
+        }
+        Some((prev, unix))
+    }
+
     /// Linearly interpolate between consistent bracketing anchors to cancel RTC
     /// crystal drift; outside the anchored range, extrapolate from the nearest
     /// anchor at nominal 10 ds/s.
-    fn interpolate_consistent(anchors: &[(i64, i64)], ds: i64, fallback_predicted: f64) -> f64 {
-        let idx = anchors.partition_point(|(a, _)| *a < ds);
+    fn interpolate_consistent(
+        anchors: &[(i64, i64)],
+        ds: i64,
+        idx: usize,
+        fallback_predicted: f64,
+    ) -> f64 {
         let (Some(&next), Some(prev)) = (anchors.get(idx), idx.checked_sub(1).map(|i| anchors[i]))
         else {
             return fallback_predicted;
@@ -314,14 +344,10 @@ impl RingClock {
     pub(crate) fn resolve(&self, ds: i64, captured_unix: i64) -> Resolved {
         let epoch = self.epoch_for(ds, captured_unix);
         let active = Self::active_anchors(epoch, ds);
-        let mut had_in_epoch_anchor = false;
-        if let Some((anchor_ds, anchor_unix)) = active
-            .iter()
-            .min_by_key(|(a, _)| (*a as i128 - ds as i128).unsigned_abs())
-        {
-            had_in_epoch_anchor = true;
-            let nearest_predicted = *anchor_unix as f64 + (ds - *anchor_ds) as f64 / 10.0;
-            let predicted = match Self::bracket(active, ds) {
+        let idx = active.partition_point(|&(a, _)| a < ds);
+        if let Some((anchor_ds, anchor_unix)) = Self::nearest(active, ds, idx) {
+            let nearest_predicted = anchor_unix as f64 + (ds - anchor_ds) as f64 / 10.0;
+            let predicted = match Self::bracket(active, ds, idx) {
                 Bracket::Erratic => {
                     // Any prediction would scatter the data across fabricated days.
                     return Resolved {
@@ -336,14 +362,11 @@ impl RingClock {
                     // A ring_start between the anchors marks the stall exactly; without
                     // one, the download time tells which side an event sits on (wrong
                     // when pre-stall events were only downloaded after the stall).
-                    let boots: Vec<_> = epoch
-                        .boots
-                        .iter()
-                        .copied()
-                        .filter(|b| *b > before.0 && *b <= after.0)
-                        .collect();
-                    let first = boots.iter().min().copied();
-                    let boot = boots.iter().max().copied();
+                    let start = epoch.boots.partition_point(|&b| b <= before.0);
+                    let end = epoch.boots.partition_point(|&b| b <= after.0);
+                    let boots = &epoch.boots[start..end];
+                    let first = boots.first().copied();
+                    let boot = boots.last().copied();
                     // Between multiple reboots we cannot locate the lost time.
                     if first
                         .zip(boot)
@@ -367,7 +390,9 @@ impl RingClock {
                         undated_reason: None,
                     };
                 }
-                Bracket::Consistent => Self::interpolate_consistent(active, ds, nearest_predicted),
+                Bracket::Consistent => {
+                    Self::interpolate_consistent(active, ds, idx, nearest_predicted)
+                }
             };
             if predicted <= captured_unix as f64 + FUTURE_SLACK_S {
                 return Resolved {
@@ -376,9 +401,6 @@ impl RingClock {
                     undated_reason: None,
                 };
             }
-        }
-
-        if had_in_epoch_anchor {
             // A cursor rebase can replay an old boot after the newer boot was already
             // stored. Duplicate anchors are ignored by SQLite, while previously unseen
             // high-ds events are appended at today's capture time and can look like a
@@ -521,8 +543,7 @@ impl RingClock {
     /// How the anchors on either side of `ds` (sorted by ds) relate. Outside the
     /// anchored range the single nearest anchor extrapolates as usual — that is how
     /// an ordinary boot's first hours are dated.
-    fn bracket(anchors: &[(i64, i64)], ds: i64) -> Bracket {
-        let idx = anchors.partition_point(|(a, _)| *a < ds);
+    fn bracket(anchors: &[(i64, i64)], ds: i64, idx: usize) -> Bracket {
         let (Some(&next), Some(prev)) = (anchors.get(idx), idx.checked_sub(1).map(|i| anchors[i]))
         else {
             return Bracket::Consistent;
@@ -594,11 +615,25 @@ mod tests {
     }
 
     #[test]
+    fn indexed_lookup_preserves_ties_and_duplicate_counters() {
+        let anchors: &[(i64, i64)] = &[(0, 100), (0, 101), (10, 112), (20, 130), (20, 132)];
+        for n in 0..=anchors.len() {
+            let active = &anchors[..n];
+            for ds in -2..=22 {
+                let idx = active.partition_point(|&(a, _)| a < ds);
+                let expected = active.iter().min_by_key(|(a, _)| a.abs_diff(ds)).copied();
+                assert_eq!(RingClock::nearest(active, ds, idx), expected);
+            }
+        }
+    }
+
+    #[test]
     fn multiple_reboots_leave_middle_undated() {
         let clock = RingClock::from_events(&[
             event(1000, 0x42, r#"{"unix_time":1700000000}"#, 1700000000),
-            event(2000, 0x41, "{}", 1700100000),
+            // Replayed boot markers may arrive out of counter order.
             event(8000, 0x41, "{}", 1700100000),
+            event(2000, 0x41, "{}", 1700100000),
             event(10000, 0x42, r#"{"unix_time":1700100000}"#, 1700100000),
         ]);
         assert_eq!(clock.resolve(5000, 1700100000).source, ClockSource::Undated);

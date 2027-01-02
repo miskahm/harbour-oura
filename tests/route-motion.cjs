@@ -27,4 +27,14 @@ assert.equal(R.compare(row, []), null)
 assert.equal(R.compare({...row, ms:45000}, full), null)
 assert.equal(R.firstMinute({...row,date:"2026-10-25",time:"03:30"}),null)
 assert.equal(R.firstMinute({...row,date:"2026-03-29",time:"03:30"}),null)
+// A late workout must not scan the preceding ten days for every row.
+const history = Array.from({length: 14000}, (_, i) => [first - 14010 + i, 1, i % 2 ? 105 : 0])
+history.push([first - 10, 19, 150])
+let reads = 0
+const indexed = new Proxy(history, {get(target, key) {
+    if (key !== "length") ++reads
+    return target[key]
+}})
+assert.equal(R.compare(row, indexed).cadence, 150)
+assert.ok(reads < 25, "expected a bounded lookup, got " + reads)
 console.log("Routes pace, UTC alignment, coverage, cadence and clock exclusions passed")

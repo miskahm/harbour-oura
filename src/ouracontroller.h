@@ -196,6 +196,7 @@ private:
     void setBusyText(const QString &text);
     void setErrorText(const QString &text);
     void setInfoText(const QString &text);
+    void applySummary(QJsonObject summary);
     void setSummaryJson(const QString &json);
     void setHourlyHrJson(const QString &json);
     bool rememberBattery(int percent, qint64 timestamp);

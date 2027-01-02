@@ -10,6 +10,8 @@
 | Hourly chart | Local clock hours | Combine accepted daytime estimates, overnight averages and workout samples. The band is the 5th–95th percentile, with a median. Dense streams contribute more samples. |
 | Sync | Launch, return after the cooldown, hourly while open or manual | Transfer stored events. No five-minute phone timer drives the LEDs. |
 
+The latest synced BPM on the dashboard and hourly chart comes from the last accepted value in the newest dated green LED packet. The hourly bars omit ring readings when the ring clock cannot establish a date. A sync time alone cannot locate a measurement after an ambiguous reboot. Workout samples use the phone clock and do not replace the latest synced BPM.
+
 [Official RHR reporting](https://support.ouraring.com/hc/en-us/articles/360025588793-Resting-Heart-Rate) describes ten-minute values. That alone cannot establish the ring packet cadence. The Sailfish [Vitals baseline](backend/third_party/open_health/crates/oura-summary/src/lib.rs) uses an exponential moving average of prior available values. The [sleep score](backend/third_party/open_health/crates/oura-summary/src/sleep_score.rs) separately compares RHR with the mean and spread of at least three earlier main sleep windows of three hours or longer. Neither implementation establishes equivalence to Oura Readiness.
 
 ## Quiet daytime windows

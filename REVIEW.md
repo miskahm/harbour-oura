@@ -1,3 +1,28 @@
+# Oura review after 0.16.0
+
+The dashboard and hourly chart now use the last valid BPM in a dated green LED packet. A demo packet previously displayed 67 BPM on the dashboard and 66 BPM on the chart. The smoke test checks that both the value and timestamp agree. Raw 0x60 intervals remain excluded.
+
+Workout energy requires a known ring serial matching the single synced event source. Two recent recordings starting in the same second cannot share an energy estimate because the UI looks up calories by start time. The helper omits that estimate. Only matching recordings contribute workout exclusions to stress and movement analysis.
+
+The controller applies saved step corrections before serializing a summary and skips recalculation when a review leaves step exclusions unchanged. Routes uses binary search to locate the first overlapping movement interval. The helper also searches sorted clock anchors and reboot times and resolves each green packet once.
+
+## Reproducing the clock benchmark
+
+Build both host helpers in release mode and run the following from the project root.
+
+```sh
+python3 -B tests/hourly-benchmark.py --clock-history /path/to/before /path/to/after
+```
+
+The synthetic database contains 90,001 events including 751 clock anchors. Each command runs once to warm up and five times for measurement. The test compares results after removing generation time and device freshness. The first and last BPM in each packet agree to isolate lookup performance.
+
+| Host command | 0.16.0 median | Revised median |
+|---|---:|---:|
+| Seven-day hourly HR | 418.8 ms | 79.9 ms |
+| Summary | 422.7 ms | 96.5 ms |
+
+These are host measurements. Phone tests check functionality with synthetic data.
+
 # Oura 0.7.0 review
 
 ## Findings and fixes
