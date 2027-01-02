@@ -23,6 +23,10 @@ import json, sys
 version, summary, hourly = [json.loads(row)["data"] for row in open(sys.argv[1])]
 assert version["name"] == "oura-sailfish-helper"
 assert len(summary["nights"]) == 10 and summary["device"]["serial"] == "DEMO0001"
+for night in summary["nights"]:
+    assert night["rhr"] > 0 and night["hrv_ms"] > 0
+    assert 0 < night["spo2_mean"] <= 100
+assert any(day["steps"] > 0 for day in summary["activity_daily"].values())
 assert hourly["hours"] and hourly["latest"] is not None
 print("Installed Rust backend, demo summaries and hourly heart rate passed")
 PY

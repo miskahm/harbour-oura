@@ -6,10 +6,15 @@ Sync your [Oura Ring](https://ouraring.com/) directly over Bluetooth LE and view
 
 Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RPM on its own or add Routes for workout tracking.
 
+## What's in 0.7.1
+
+- **Home screen cover.** Both arrows remain available. The heart replaces the old star and the card shows progress and the result of a live check.
+- **Recording checks.** The [packet audit](HEART_RATE.md#raw-interval-validation) now checks evidence for all six recording modes. Enabling a mode does not guarantee immediate samples.
+
 ## What's in 0.7.0
 
 - **Configure six native sensors and recording modes.** Open **Settings → Ring features → Read from ring** to see what your firmware supports. Review pending changes before applying them.
-- **Check your pulse from the cover.** Tap the heart on a paired, idle cover for a 30-second reading. The app requests restoration of your previous daytime recording mode afterward.
+- **Check your pulse from the cover.** Tap the star (heart in 0.7.1) on a paired, idle cover for a 30-second reading. The app requests restoration of your previous daytime recording mode afterward.
 - **Record workout heart rate.** Routes 0.5.1 can start and stop a live Bluetooth session with your workout. Oura saves valid samples in the hourly chart. Keep your phone nearby.
 - **Load history with less memory.** The hourly chart skips unrelated event payloads. See the [review and benchmark](REVIEW.md).
 
@@ -48,7 +53,7 @@ Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Sele
 - **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
 - **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
 - **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
-- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart replaces Previous and starts a 30-second check. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
+- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart starts a 30-second check after connecting. The last sample or “No reading” stays visible for 15 seconds. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 ## How it works
 
 The RPM installs one executable, `/usr/bin/harbour-oura`. It contains the Silica interface, the C++ controller and the statically linked Rust backend.
@@ -104,11 +109,17 @@ Seeing only **Activity** and **Heart rate** after pairing is normal. The Sailfis
 
 Daytime heart rate alone is enough for **Heart rate**. **Vitals** needs one of the separate measurements listed above. If no pages are available yet, the cover shows a status message and the last successful sync time when known.
 
+## Which heart rate readings appear?
+
+The hourly chart combines quality-filtered daytime intervals (`0x80`), overnight averages (`0x5d`) and saved workout readings. Live spot checks use a separate Bluetooth stream. Connection time can extend a 30-second check.
+
+Raw `0x60` intervals pass the bit-unpacking tests. Their timing remains unverified, so the app excludes them from displayed BPM and resting heart rate. See [heart rate sources and validation](HEART_RATE.md).
+
 ## Routes integration
 
 ### Automatic workout heart rate
 
-Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes) 0.5.1 or later and Oura 0.7.0 on the same phone. Starting a workout requests live heart rate automatically. Routes holds its session bus name during active recording and asks Sailjail to start Oura. If automatic launch is unavailable, open Oura before recording. Keep Oura open or minimized and the paired phone nearby. Pausing, finishing or exiting Routes releases the name and stops workout HR. **Stop workout HR** in Today opts out until the next resume. The session bus reveals that recording is active. No GPS, keys or BPM are sent through this signal.
+Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes) 0.5.1 or later and Oura 0.7.0 or later on the same phone. Starting a workout requests live heart rate automatically. Routes holds its session bus name during active recording and asks Sailjail to start Oura. If automatic launch is unavailable, open Oura before recording. Keep Oura open or minimized and the paired phone nearby. Pausing, finishing or exiting Routes releases the name and stops workout HR. **Stop workout HR** in Today opts out until the next resume. The session bus reveals that recording is active. No GPS, keys or BPM are sent through this signal.
 
 Oura stores valid workout readings privately and includes them in the hourly chart. Spot checks and workout readings stay out of nightly RHR. This uses the live optical stream. Motion can cause gaps and long sessions use more battery. After ten seconds without a reading, Oura clears the live number. If the stream goes quiet it reconnects. A one-hour session limit also triggers reconnection during longer activities. See [heart rate implementation and verification](HEART_RATE.md).
 
@@ -175,7 +186,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.7.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.7.1-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

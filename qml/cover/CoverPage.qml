@@ -9,14 +9,15 @@ import "../components/Chart.js" as Chart
 // are interactive; everything stays safe with empty or partial summary data.
 CoverBackground {
     id: root
+    property var controller: oura
 
     // --- data ---------------------------------------------------------------
 
-    property int battery: !oura.demoMode && oura.hasKey && oura.ringAddress.length > 0
-                          ? oura.ringBattery : -1
+    property int battery: !controller.demoMode && controller.hasKey && controller.ringAddress.length > 0
+                          ? controller.ringBattery : -1
     readonly property bool showBattery: battery >= 0 && battery <= 100
     property double nowMs: Date.now()
-    readonly property bool staleBattery: !oura.batteryTime || nowMs - oura.batteryTime >= 86400000
+    readonly property bool staleBattery: !controller.batteryTime || nowMs - controller.batteryTime >= 86400000
     readonly property color batteryColor: battery <= 10 ? Chart.colors.bad
                                           : battery <= 20 ? Chart.colors.wake
                                           : staleBattery ? Chart.colors.ink2 : Chart.colors.good
@@ -28,7 +29,7 @@ CoverBackground {
         onTriggered: root.nowMs = Date.now()
     }
 
-    property var summary: Format.parseJson(oura.summaryJson)
+    property var summary: Format.parseJson(controller.summaryJson)
     property var nights: Format.arr(summary.nights).filter(Format.isObj)
     property var latestNight: nights.length > 0 ? nights[0] : null
     property var vitals: Format.obj(summary.vitals)
@@ -42,7 +43,7 @@ CoverBackground {
                            ? summary.activity_daily[activityKey] : null
     property var activityProfile: Format.profileFor(summary, activityKey)
 
-    property var hourly: Format.parseJson(oura.hourlyHrJson)
+    property var hourly: Format.parseJson(controller.hourlyHrJson)
     property var hours: Format.arr(hourly.hours).filter(Format.isObj)
     property var recentHours: hours.length > 24 ? hours.slice(hours.length - 24) : hours
     property var hourScaleData: Format.hourScale(recentHours)
@@ -75,7 +76,7 @@ CoverBackground {
         { label: "24", frac: 1 }
     ]
     property var heartTicks: Format.hourTicks(recentHours, 2)
-    property bool hasLive: oura.liveActive && Format.isNum(oura.liveBpm) && oura.liveBpm > 0
+    property bool hasLive: controller.liveActive && Format.isNum(controller.liveBpm) && controller.liveBpm > 0
     property bool hasHeart: hasLive || (hrLatest !== null && Format.isNum(hrLatest.latest))
                             || (Format.isObj(hourly.latest) && Format.isNum(hourly.latest.bpm))
                             || recentHours.length > 0
@@ -105,26 +106,26 @@ CoverBackground {
                 || (latestNight && (Format.isNum(latestNight.skin_temp)
                                     || Format.isNum(latestNight.spo2_mean)))) ids.push(1)
         if (activity) ids.push(2)
-        if (hasHeart || oura.liveActive) ids.push(3)
+        if (hasHeart || controller.liveActive || feedback.running) ids.push(3)
         return ids
     }
     property bool summaryEmpty: availableSlides.length === 0
 
     property string statusText: {
-        if (oura.busy) {
-            return oura.busyText.length > 0 ? oura.busyText : qsTr("Working\u2026")
+        if (controller.busy) {
+            return controller.busyText.length > 0 ? controller.busyText : qsTr("Working\u2026")
         }
-        if (oura.demoMode) {
+        if (controller.demoMode) {
             return qsTr("Demo")
         }
         return ""
     }
 
-    property color statusColor: oura.busy ? Theme.highlightColor
-                               : oura.demoMode ? Theme.secondaryHighlightColor
+    property color statusColor: controller.busy ? Theme.highlightColor
+                               : controller.demoMode ? Theme.secondaryHighlightColor
                                : Chart.colors.muted
 
-    property bool canSync: !oura.busy && !oura.liveActive && !oura.workoutActive && !oura.demoMode && oura.ringAddress.length > 0 && oura.hasKey
+    property bool canSync: !controller.busy && !controller.liveActive && !controller.workoutActive && !controller.demoMode && controller.ringAddress.length > 0 && controller.hasKey
 
     // --- helpers ------------------------------------------------------------
 
@@ -197,14 +198,14 @@ CoverBackground {
             return ""
         }
         var parts = []
-        if (!oura.hideCalories && Format.isNum(a.active_kcal)) {
+        if (!controller.hideCalories && Format.isNum(a.active_kcal)) {
             parts.push(qsTr("%1 active kcal").arg(Format.fmtInt(a.active_kcal)))
         }
         var km = Format.kmOf(a.distance_m)
         if (Format.isNum(km)) {
             parts.push(Format.fmt(km, 1) + " km")
         }
-        if (!oura.hideCalories && Format.isNum(a.total_kcal)) {
+        if (!controller.hideCalories && Format.isNum(a.total_kcal)) {
             parts.push(Format.fmtInt(a.total_kcal) + " total kcal")
         }
         if (Format.isObj(root.sleepDebt) && Format.isNum(root.sleepDebt.debt_min)) {
@@ -216,9 +217,10 @@ CoverBackground {
     }
 
     function heartValue() {
-        if (oura.liveActive && !root.hasLive) return "—"
+        if (feedback.running) return lastPulse > 0 ? Format.fmtInt(lastPulse) : "—"
+        if (controller.liveActive && !root.hasLive) return "—"
         if (root.hasLive) {
-            return Format.fmtInt(oura.liveBpm)
+            return Format.fmtInt(controller.liveBpm)
         }
         if (root.hrLatest && Format.isNum(root.hrLatest.latest)) {
             return Format.fmtInt(root.hrLatest.latest)
@@ -233,7 +235,7 @@ CoverBackground {
     }
 
     function heartMeta() {
-        if (oura.liveActive && !root.hasLive) return qsTr("Measuring…")
+        if (feedback.running || controller.liveActive && !root.hasLive) return ""
         if (root.hasLive) {
             return qsTr("live")
         }
@@ -252,7 +254,7 @@ CoverBackground {
         id: rotateTimer
         interval: 15000
         repeat: true
-        running: !oura.liveActive && oura.rotateCover && root.status === Cover.Active && root.slideCount > 1
+        running: !controller.liveActive && !feedback.running && controller.rotateCover && root.status === Cover.Active && root.slideCount > 1
         onTriggered: root.changeSlide(1)
     }
 
@@ -373,7 +375,7 @@ CoverBackground {
                     - (slideDots.visible ? slideDots.width + Theme.paddingSmall : 0)
                     - Theme.paddingSmall))
                 visible: root.statusText.length > 0
-                text: charge.visible && oura.busy ? "…" : root.statusText
+                text: charge.visible && controller.busy ? "…" : root.statusText
                 color: root.statusColor
                 font.pixelSize: Theme.fontSizeTiny
                 font.bold: true
@@ -402,8 +404,8 @@ CoverBackground {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 width: parent.width
-                visible: root.summaryEmpty && !oura.demoMode && oura.lastSync > 0
-                text: qsTr("Synced %1").arg(Qt.formatDateTime(new Date(oura.lastSync), "d MMM hh:mm"))
+                visible: root.summaryEmpty && !controller.demoMode && controller.lastSync > 0
+                text: qsTr("Synced %1").arg(Qt.formatDateTime(new Date(controller.lastSync), "d MMM hh:mm"))
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Theme.fontSizeTiny
                 color: Chart.colors.ink2
@@ -414,11 +416,11 @@ CoverBackground {
                 width: parent.width
                 visible: root.summaryEmpty
                 horizontalAlignment: Text.AlignHCenter
-                text: oura.busy
-                      ? (oura.busyText.length > 0 ? oura.busyText : qsTr("Working\u2026"))
+                text: controller.busy
+                      ? (controller.busyText.length > 0 ? controller.busyText : qsTr("Working\u2026"))
                       : root.digestText.length > 0 ? root.digestText
                       : root.canSync ? qsTr("Ring paired\nTap sync to update") : qsTr("No data\nOpen app to sync")
-                color: oura.busy ? Chart.colors.ink : Chart.colors.muted
+                color: controller.busy ? Chart.colors.ink : Chart.colors.muted
                 font.pixelSize: Theme.fontSizeSmall
                 maximumLineCount: 6
                 elide: Text.ElideRight
@@ -605,8 +607,8 @@ CoverBackground {
                     width: Math.min(parent.width, Theme.fontSizeTiny * 10)
                     anchors.horizontalCenter: parent.horizontalCenter
                     steps: root.activity ? root.activity.steps : null
-                    goal: oura.stepGoal
-                    paused: oura.restMode
+                    goal: controller.stepGoal
+                    paused: controller.restMode
                 }
 
                 MovementRidge {
@@ -642,14 +644,15 @@ CoverBackground {
 
                 Label {
                     width: parent.width
-                    visible: !root.hasHeart && !oura.liveActive
-                    text: qsTr("No heart-rate data yet")
+                    visible: feedback.running || (controller.liveActive && !root.hasLive)
+                    text: !feedback.running ? qsTr("Measuring…")
+                          : root.lastPulse > 0 ? qsTr("Just now") : qsTr("No reading")
                     color: Chart.colors.muted
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
                 Row {
-                    visible: root.hasHeart || oura.liveActive
+                    visible: feedback.running ? root.lastPulse > 0 : root.hasHeart && (!controller.liveActive || root.hasLive)
                     spacing: Theme.paddingSmall / 2
 
                     Label {
@@ -671,9 +674,9 @@ CoverBackground {
                 Label {
                     objectName: "coverMaxHeartRate"
                     width: parent.width
-                    visible: root.hasLive && oura.maxHeartRate > 0
+                    visible: root.hasLive && controller.maxHeartRate > 0
                     text: visible ? qsTr("%1% of max heart rate").arg(
-                              Math.round(100 * oura.liveBpm / Math.max(1, oura.maxHeartRate))) : ""
+                              Math.round(100 * controller.liveBpm / Math.max(1, controller.maxHeartRate))) : ""
                     color: Chart.colors.ink2
                     font.pixelSize: Theme.fontSizeTiny
                     elide: Text.ElideRight
@@ -701,13 +704,47 @@ CoverBackground {
         }
     }
 
-    function measure() {
-        if (!canSync) return
-        preferredSlide = 3
-        oura.startLiveHr(30)
+    property bool coverCheck: false
+    property int lastPulse: 0
+    Timer { id: feedback; interval: 15000; onTriggered: root.lastPulse = 0 }
+
+    function clearCheck() {
+        feedback.stop()
+        coverCheck = false
+        lastPulse = 0
     }
 
-    // Keep three actions on paired covers. Next wraps through every card.
+    Connections {
+        target: root.controller
+        onDemoModeChanged: root.clearCheck()
+        onRingAddressChanged: root.clearCheck()
+        onHasKeyChanged: root.clearCheck()
+        onWorkoutActiveChanged: if (root.controller.workoutActive) root.clearCheck()
+        onLiveBpmChanged: {
+            if (root.coverCheck && root.controller.liveActive && root.controller.liveBpm > 0) root.lastPulse = root.controller.liveBpm
+        }
+        onLiveActiveChanged: {
+            if (root.controller.liveActive) {
+                feedback.stop()
+            } else if (root.coverCheck) {
+                root.coverCheck = false
+                feedback.restart()
+            }
+        }
+    }
+
+    function measure() {
+        if (!canSync) return
+        clearCheck()
+        preferredSlide = 3
+        coverCheck = true
+        controller.startLiveHr(30)
+        if (!controller.liveActive) {
+            coverCheck = false
+            feedback.restart()
+        }
+    }
+
     CoverActionList {
         enabled: root.status === Cover.Active && !root.canSync
         iconBackground: true
@@ -728,8 +765,8 @@ CoverBackground {
         iconBackground: true
 
         CoverAction {
-            iconSource: "image://theme/icon-cover-favorite"
-            onTriggered: root.measure()
+            iconSource: "image://theme/icon-cover-previous"
+            onTriggered: root.advanceManually(-1)
         }
 
         CoverAction {
@@ -738,8 +775,14 @@ CoverBackground {
         }
 
         CoverAction {
+            id: pulseAction
+            iconSource: Qt.resolvedUrl("heart.svg")
+            onTriggered: root.measure()
+        }
+
+        CoverAction {
             iconSource: "image://theme/icon-cover-sync"
-            onTriggered: oura.syncNow()
+            onTriggered: if (root.canSync) root.controller.syncNow()
         }
     }
 }

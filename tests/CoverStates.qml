@@ -4,7 +4,7 @@ import "../qml/components"
 
 // Load with the Sailfish QML runner. The local controller never uses BLE.
 Item {
-    id: oura
+    id: fake
     width: 446
     height: 713
     property string summaryJson: "{}"
@@ -25,12 +25,25 @@ Item {
     property double batteryTime: 0
     property double lastSync: 0
     property int maxHeartRate: 0
-    function startLiveHr(seconds) { liveActive = seconds === 30 }
+    function startLiveHr(seconds) { liveBpm = 0; liveActive = seconds === 30 }
+    function syncNow() { busy = true }
     property int failures: 0
 
-    CoverPage { id: card; anchors.fill: parent }
+    CoverPage { id: card; controller: fake; anchors.fill: parent }
 
-    StepGoalRing { id: ring; width: 300; paused: oura.restMode; goal: oura.stepGoal }
+    // The phone harness exposes the CoverAction in its temporary QML tree.
+    // Plain QML runners can exercise the same handler directly.
+    function tapHeart() {
+        if (card.pulse) card.pulse.triggered()
+        else card.measure()
+    }
+
+    Image {
+        source: card.pulse ? card.pulse.iconSource : Qt.resolvedUrl("../qml/cover/heart.svg")
+        onStatusChanged: if (status === Image.Ready) console.log("CoverStates icon ready")
+    }
+
+    StepGoalRing { id: ring; width: 300; paused: fake.restMode; goal: fake.stepGoal }
 
     function check(ok, description) {
         if (!ok) {
@@ -87,9 +100,21 @@ Item {
         ringAddress = "demo"
         hasKey = true
         check(card.canSync && !card.showBattery, "paired without reading")
-        card.measure()
+        card.advanceManually(1)
+        tapHeart()
         check(liveActive && card.slide === 3 && !card.canSync, "cover measurement")
         liveActive = false
+        check(card.heartValue() === "—" && card.lastPulse === 0, "no cached result on failure")
+        tapHeart()
+        liveBpm = 77
+        check(card.heartValue() === "77", "live sample")
+        liveBpm = 0
+        liveActive = false
+        check(card.heartValue() === "77", "show final sample despite stale timer")
+        workoutActive = true
+        tapHeart()
+        check(!liveActive && card.lastPulse === 0, "protect workout")
+        workoutActive = false
         ringBattery = 0
         check(card.showBattery && card.staleBattery, "zero charge, unknown age")
         ringBattery = 101
@@ -102,6 +127,8 @@ Item {
         demoMode = false
         busy = true
         check(!card.canSync, "busy")
+        tapHeart()
+        check(!liveActive, "ignore busy tap")
         console.log("CoverStates failures=" + failures)
     }
 }

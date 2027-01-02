@@ -53,3 +53,6 @@ local/
 *.ptl
 *.pte
 *.onnx
+
+# Local device investigation and follow-up notes
+/LOCAL_FINDINGS.md

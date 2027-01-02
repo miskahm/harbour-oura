@@ -19,8 +19,33 @@ def unpack(tag, body):
     return []
 
 
+def recording_evidence(db):
+    # These are observations across the database, independent of current modes.
+    fields = {0x6f: 'spo2_percent', 0x8b: 'r', 0x73: 'peaks', 0x74: 'intensity',
+              0x81: 'ppg_samples', 0x7e: 'fields', 0x7f: 'fields'}
+    result = {hex(tag): {'packets': 0, 'decoded': 0} for tag in fields}
+    halves = {0x7e: set(), 0x7f: set()}
+    for tag, serial, stamp, size, payload in db.execute(
+            'SELECT tag,serial,ring_timestamp,length(body),decoded_json FROM events '
+            'WHERE tag IN (?,?,?,?,?,?,?)', tuple(fields)):
+        stats = result[hex(tag)]
+        stats['packets'] += 1
+        data = json.loads(payload or 'null')
+        samples = data.get(fields[tag]) if isinstance(data, dict) else None
+        if not isinstance(samples, list) or not samples:
+            continue
+        if tag in halves:
+            if size != 14 or len(samples) != (14 if tag == 0x7e else 13):
+                continue
+            halves[tag].add((serial, stamp))
+        stats['decoded'] += 1
+    result['gait_pairs'] = sum((serial, (stamp + 1) & 0xffffffff) in halves[0x7f]
+                               for serial, stamp in halves[0x7e])
+    return result
+
+
 def audit(db):
-    result = {}
+    result = recording_evidence(db)
     for tag in (0x80, 0x60, 0x5d):
         stats = collections.Counter()
         errors = []

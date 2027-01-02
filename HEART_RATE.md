@@ -16,9 +16,22 @@
 
 The `0x60` payload packs six 11-bit intervals and amplitudes into fourteen bytes. The decoder test exercises all 2,048 interval patterns in each slot using a separate encoder. This proves internal consistency only. Changing the bottom three bits moves the interval by at most 7 ms. For a 1000 ms interval that is less than half a BPM. A 1000 ms interval cannot become a 500 ms interval from that uncertainty alone. Packet alignment, high bits, signal artifacts and invalid beats still need independent checks.
 
-Raw intervals have no per-beat quality bit. They stay out of displayed BPM and nightly RHR. The existing sleep staging and sleep-window logic can still use them as supporting evidence. The test dataset contained daytime packets but no overnight averages or raw packets. The daytime byte comparison tests stored decoding consistency, not physiological accuracy.
+Raw intervals have no per-beat quality bit. They stay out of displayed BPM and nightly RHR. The existing sleep staging and sleep-window logic can still use them as supporting evidence. Separate bit extraction can verify storage consistency. Validating timing and physiological accuracy requires independent evidence.
 
-After overnight data is available, run `python3 tools/hr_audit.py /path/to/oura.db` where the database resides. It opens SQLite read-only and prints aggregates. For raw packets it compares summed intervals with adjacent timestamp deltas under an end-stamp hypothesis. Gaps and packet boundaries can invalidate that assumption. Check uninterrupted windows against synchronized green estimates, overnight averages and an independently timed reference before promoting raw BPM. Compare `0x5d` packet spacing against the number of packed pairs across several complete nights before changing the five-minute assumption.
+After overnight data is available, run `python3 tools/hr_audit.py /path/to/oura.db` where the database resides. It opens SQLite read-only and prints aggregates across all saved sessions. Compare counts before and after a sync to isolate new recordings. A zero count means the database has no matching packets. Check current modes separately with **Read from ring**.
+
+| Recording | Audit output |
+|---|---|
+| Daytime pulse | `0x80` accepted intervals after quality and range filtering |
+| Nightly HR and HRV | `0x5d` average pairs |
+| Step motion | `gait_pairs` matches decoded `0x7e` and `0x7f` halves for the same ring one tick apart. Daily steps are estimated separately. |
+| Exercise | `0x73` spectral peaks and `0x74` motion intensity. Routes uses the live stream. |
+| Blood oxygen | `0x6f` oxygen percentages and `0x8b` optical ratios counted separately |
+| PPG sampler | `0x81` raw optical samples |
+
+For the exercise, oxygen, gait and PPG tags, `decoded` counts packets with the expected nonempty array. This does not validate physiological accuracy.
+
+For raw packets it compares summed intervals with adjacent timestamp deltas under an end-stamp hypothesis. Gaps and packet boundaries can invalidate that assumption. Check uninterrupted windows against synchronized green estimates, overnight averages and an independently timed reference before promoting raw BPM. Compare `0x5d` packet spacing against the number of packed pairs across several complete nights before changing the five-minute assumption.
 
 ## Workout behavior
 

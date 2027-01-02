@@ -1804,6 +1804,13 @@ mod tests {
     }
 
     #[test]
+    fn decodes_spo2_percent_without_header_or_padding() {
+        let v = decode_event_body(0x6f, &[7, 96, 97, 0xff]).unwrap();
+        assert_eq!(v["spo2_percent"], serde_json::json!([96, 97]));
+        assert!(decode_event_body(0x6f, &[7, 0xff]).is_none());
+    }
+
+    #[test]
     fn decodes_spo2_r_pi_real_bytes() {
         // Captured Ring 5 0x8b body: stable R-ratio ~0.78, plausible PI.
         let body = hex::decode("00321f8c323795328b9532bb95").unwrap();
