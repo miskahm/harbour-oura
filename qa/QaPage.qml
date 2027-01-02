@@ -398,6 +398,12 @@ Page {
                     return;
                 }
                 inspectRoot("PAGE SetupPage.qml", setup);
+                setup.scanned = true;
+                setup.selected = {name: "QA Ring", id: "QA-device"};
+                if (setup.step !== 3) log("SETUP_ERROR missing confirmation");
+                inspectRoot("PAGE Setup confirmation", setup);
+                setup.selected = null;
+                setup.scanned = false;
                 tap(findNamed(setup, "setupSkip"));
                 if (pageStack.currentPage !== qa || oura.busy) log("SETUP_ERROR skip");
                 else log("SETUP_SKIP_OK");
@@ -508,6 +514,10 @@ Page {
             }
             unstickAttempts = 0;
             waits = 0;
+            if (currentName === "SettingsPage.qml") {
+                if (!findNamed(d, "forgetWarning")) log("FORGET_ERROR missing warning");
+                else log("FORGET_WARNING_OK");
+            }
             inspectRoot("DIALOG " + currentName + " #" + dialogIdx, d);
             log("CLOSE_DIALOG " + currentName + " #" + dialogIdx);
             try {

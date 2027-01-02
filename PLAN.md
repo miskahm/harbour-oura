@@ -193,9 +193,8 @@ Read-only `Q_PROPERTY`s (all with `NOTIFY <name>Changed`; no signal parameters):
 - `bool saveAuthKey(const QString &hex)` — validate 32 hex chars (case-insensitive,
   trim whitespace), write `oura.key` mode 0600, update `hasKey`; returns false and
   sets `errorText` on invalid input. Does not talk to the ring.
-- `void forgetRing()` — remove `oura.key`, clear address/name/ring info/scan/summary
-  state (and DB? keep DB; just disconnect identity — document). Safer: keep DB,
-  clear key + saved address + ring properties.
+- `bool forgetRing()` — after confirmation, remove the verified Sailfish bond before clearing the app key and saved ring. Keep synced history. Return to guided setup without sending a hardware reset.
+- `bool removeStaleBond(const QString &id)` — recover a scanned ring whose app pairing was already removed by a previous version.
 - `void startLiveHr(int seconds)` — requires address; run helper `live-hr` with key
   if present; parse NDJSON per line and update `liveBpm`/`liveIbiMs`; `liveActive`
   true until done/error. Stop any previous process first.
@@ -258,7 +257,7 @@ Pages (PageStack):
 4. **SettingsPage**:
    - Demo mode switch (uses bundled synthetic data, no ring needed).
    - History window (7/14/30/90 days) calling `setHourlyDays`.
-   - Forget ring (confirm; clears key/address, keeps DB) — `remorse` or Dialog.
+   - Forget ring (confirm removal of system pairing, key and address, keep DB) — `remorse` or Dialog.
    - Storage/privacy note + helper path/version/credits/licences.
 5. **CoverPage**:
    - When summary available: sleep score/latest HRV/RHR or digest summary, plus

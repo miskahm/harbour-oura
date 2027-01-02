@@ -94,7 +94,8 @@ public slots:
     void refreshInfo();
     void syncNow();
     bool saveAuthKey(const QString &hex);
-    void forgetRing(bool removeBond = false);
+    bool forgetRing();
+    bool removeStaleBond(const QString &id);
     bool finishSetup();
     void startLiveHr(int seconds);
     void stopLiveHr();
@@ -135,7 +136,6 @@ private:
     struct HelperTask {
         QString busyText;
         QStringList args;
-        int generation;
         std::function<void(bool ok, const QJsonObject &data, const QString &error)> onResult;
     };
 
@@ -212,8 +212,6 @@ private:
     HelperTask m_currentTask;
     QByteArray m_outBuf;
     QByteArray m_errBuf;
-    int m_generation = 0;               // bumped to abort queued work (forgetRing)
-    int m_currentGeneration = -1;
     bool m_resultDelivered = false;
 
     // Live HR stream (separate from the queue)

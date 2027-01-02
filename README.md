@@ -82,7 +82,7 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 
 Run `node tests/trends.cjs` to test the calendar calculations and `tests/smoke.sh` to exercise the helper and demo fixtures.
 
-After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session and private mount namespaces. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to the UI command to overlay its executable and QML temporarily. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks.
+After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session and private mount namespaces. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to the UI command to overlay its executable and QML temporarily. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks. Run `tests/forget.sh` with Qt 5 DBus, dbus-run-session, python-dbus and PyGObject to exercise bond removal against a temporary simulated BlueZ service.
 
 For an optional standalone runtime check on aarch64 Sailfish with Python 3.11, run `tests/phone-torch.sh root@phone` with uv and CPU PyTorch 2.8 installed on the host. Set PYTHON to the host interpreter if needed. The script stages roughly 464 MiB of public wheel files and a synthetic model in a temporary phone directory, runs inference as defaultuser and removes the directory on exit. This checks Python TorchScript outside Sailjail. The app has no Python dependency.
 
@@ -142,13 +142,14 @@ Also note: Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geom
 
 ## Reconnecting after a ring reset
 
-A reset can leave an old Bluetooth pairing on the phone. For `le-connection-abort-by-local`, first check that the ring is charged, close to the phone and disconnected from other devices. If you already reset the ring, remove its old entry in Sailfish Bluetooth settings, then scan again in My ring. A missing signal on a cached BlueZ device no longer counts as a nearby ring. A factory reset erases unsynced data.
+A reset can leave an old Bluetooth pairing on the phone. For `le-connection-abort-by-local`, first check that the ring is charged, close to the phone and disconnected from other devices. If the app has already forgotten a reset ring, open **My ring → Guided setup**, scan, select the ring and choose **Remove old pairing**. Confirm the warning to remove the selected Bluetooth pairing for all apps on the phone and rescan. If BlueZ denies access, remove that entry in Sailfish Bluetooth settings. A missing signal on a cached BlueZ device no longer counts as a nearby ring. A factory reset erases unsynced data.
 
 ## Privacy & data
 
 - Oura has no cloud sync. Optional Routes sharing writes plaintext summaries to Documents, where other apps with access can read them. Your ring key stays private.
 - `oura.db` stores raw decoded events plus local metrics; `oura.key` is owner-only.
-- **Forget ring** in Settings removes the app key and ring address while keeping the local database. Opt in to remove the system Bluetooth pairing too. This affects other apps. If Sailfish rejects the removal, the app keeps its key.
+- **Forget ring** in Settings always checks and removes the saved ring’s Bluetooth pairing for all apps on the phone before deleting the local key and address. Synced history stays on the phone. If the pairing cannot be verified or removal fails, the app keeps its key. An imported key without a saved ring has no associated Bluetooth device to remove.
+- After removal, guided setup reopens outside demo mode. Forgetting a ring does not factory-reset the hardware or clear its internal authentication key. Sync before removal. Pairing again may require a [factory reset](https://support.ouraring.com/hc/en-us/articles/360025446854-Factory-Reset-an-Oura-Product), which erases unsynced data.
 - Demo data is synthetic and embedded in the app.
 
 ## Licenses

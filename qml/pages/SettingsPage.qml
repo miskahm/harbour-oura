@@ -9,6 +9,16 @@ Page {
     backgroundColor: Chart.colors.bg
     showNavigationIndicator: false
 
+    property bool setupPending: false
+    Timer {
+        interval: 1
+        running: page.setupPending && page.status === PageStatus.Active
+        onTriggered: {
+            page.setupPending = false
+            if (!oura.demoMode) pageStack.push(Qt.resolvedUrl("SetupPage.qml"))
+        }
+    }
+
     // --- UI -----------------------------------------------------------------
 
     PageTitleBar {
@@ -253,8 +263,8 @@ Page {
 
             Button {
                 text: qsTr("Forget ring")
-                enabled: oura.ringAddress.length > 0 || oura.hasKey
-                onClicked: { forgetDlg.removeBond = false; forgetDlg.open() }
+                enabled: !oura.busy && !oura.liveActive && (oura.ringAddress.length > 0 || oura.hasKey)
+                onClicked: forgetDlg.open()
             }
 
             // Privacy / about ------------------------------------------------------------
@@ -312,9 +322,8 @@ Page {
 
     Dialog {
         id: forgetDlg
-        canAccept: true
-        property bool removeBond: false
-        onAccepted: oura.forgetRing(removeBond)
+        canAccept: !oura.busy && !oura.liveActive
+        onAccepted: page.setupPending = oura.forgetRing()
 
         // NOTE: lazy Loader + margin anchors, Column fills Loader width —
         // see RingPage pairDlg for why (Loader resizes its item; a
@@ -337,18 +346,12 @@ Page {
                     title: qsTr("Forget ring?")
                 }
 
-                TextSwitch {
-                    width: parent.width
-                    visible: oura.ringAddress.length > 0
-                    text: qsTr("Also remove Bluetooth pairing")
-                    description: qsTr("Use this when moving or resetting the ring. This affects all apps on this phone.")
-                    checked: forgetDlg.removeBond
-                    onClicked: forgetDlg.removeBond = checked
-                }
-
                 Label {
+                    objectName: "forgetWarning"
                     width: parent.width
-                    text: qsTr("This removes the saved ring pairing and deletes the auth key from this phone. Your local database of synced nights is kept, so demo/summary data remains until the next sync.")
+                    text: oura.ringAddress.length
+                        ? qsTr("This removes the ring’s Bluetooth pairing for all apps on this phone and deletes its app key. Synced history stays on this phone.\n\nSync first. This does not reset the ring. Pairing again may require a factory reset, which erases unsynced data.")
+                        : qsTr("This deletes the imported key. No ring is selected, so any Bluetooth pairing must be removed in Sailfish settings. Synced history stays on this phone.")
                     color: Theme.secondaryColor
                     font.pixelSize: Theme.fontSizeExtraSmall
                     wrapMode: Text.Wrap

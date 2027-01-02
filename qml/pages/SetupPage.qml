@@ -13,6 +13,30 @@ Page {
     readonly property int step: paired ? 4 : selected ? 3 : scanned ? 2 : 1
     backNavigation: !oura.busy
 
+    Dialog {
+        id: recovery
+        canAccept: !!page.selected && !oura.busy && !oura.hasKey && !oura.ringAddress
+        onAccepted: {
+            if (oura.removeStaleBond(page.selected.id)) {
+                page.selected = null
+                oura.scanRings()
+            }
+        }
+        Column {
+            x: Theme.horizontalPageMargin
+            width: recovery.width - 2 * x
+            spacing: Theme.paddingMedium
+            DialogHeader { title: qsTr("Remove pairing?") }
+            Label {
+                width: parent.width
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                text: qsTr("Remove the old Bluetooth pairing for %1 from all apps on this phone and scan again? This does not reset the ring or erase synced history.")
+                        .arg(page.selected ? page.selected.name + " (" + page.selected.id + ")" : "")
+            }
+        }
+    }
+
     SilicaFlickable {
         anchors.fill: parent
         contentHeight: content.height + Theme.paddingLarge
@@ -101,6 +125,13 @@ Page {
                     page.scanned = true
                     oura.scanRings()
                 }
+            }
+            Button {
+                width: parent.width
+                visible: page.step === 3 && !oura.hasKey && !oura.ringAddress
+                enabled: !oura.busy
+                text: qsTr("Remove old pairing")
+                onClicked: recovery.open()
             }
             Button {
                 objectName: "setupSkip"

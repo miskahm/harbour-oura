@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.6.1
+Version:    0.6.2
 Release:    1
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
 License:    MIT AND AFL
@@ -50,6 +50,9 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.2-1
+- Always remove the verified Bluetooth bond when forgetting a ring and return to setup.
+
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.1-1
 - Guide initial pairing, filter cached scan results and optionally forget the system bond.
 

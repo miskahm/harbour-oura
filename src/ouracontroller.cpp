@@ -463,9 +463,7 @@ void OuraController::setLiveIbiMs(int ibiMs)
 
 void OuraController::enqueueTask(const HelperTask &task)
 {
-    HelperTask t = task;
-    t.generation = m_generation;
-    m_queue.append(t);
+    m_queue.append(task);
     pumpQueue();
 }
 
@@ -475,7 +473,6 @@ void OuraController::pumpQueue()
         return; // one at a time; the finished handler pumps again
     }
     m_currentTask = m_queue.takeFirst();
-    m_currentGeneration = m_currentTask.generation;
     m_resultDelivered = false;
     m_outBuf.clear();
     m_errBuf.clear();
@@ -519,9 +516,6 @@ void OuraController::pumpQueue()
 
 void OuraController::deliverTaskResult(bool ok, const QJsonObject &data, const QString &error)
 {
-    if (m_currentTask.generation != m_generation) {
-        return; // aborted (e.g. forgetRing)
-    }
     if (m_currentTask.onResult) {
         m_currentTask.onResult(ok, data, error);
     }
@@ -530,9 +524,7 @@ void OuraController::deliverTaskResult(bool ok, const QJsonObject &data, const Q
 void OuraController::handleQueueProcessFinished(QProcess *proc, int exitCode,
                                                 QProcess::ExitStatus status)
 {
-    const int generation = m_currentGeneration;
-
-    if (!m_resultDelivered && generation == m_generation) {
+    if (!m_resultDelivered) {
         m_resultDelivered = true;
 
         // Helper diagnostics go to stderr; forward them to debug.log.
@@ -558,14 +550,6 @@ void OuraController::handleQueueProcessFinished(QProcess *proc, int exitCode,
     if (proc == m_process) {
         proc->deleteLater();
         m_process = nullptr;
-    }
-
-    if (generation != m_generation) {
-        // Work was aborted; queue was cleared by the aborting call.
-        m_queue.clear();
-        setBusy(false);
-        setBusyText(QString());
-        return;
     }
 
     // Chain: queued follow-ups (e.g. sync -> summary/hourly/info) keep busy true.
@@ -894,58 +878,97 @@ bool OuraController::finishSetup()
     return false;
 }
 
-// Only the saved BlueZ object may be removed. Never select by display name.
+// A reboot can change hciN. Match the saved device suffix across adapters,
+// and require the Oura service before sending RemoveDevice to BlueZ.
+using BluezInterfaces = QMap<QString, QVariantMap>;
+using BluezObjects = QMap<QDBusObjectPath, BluezInterfaces>;
+Q_DECLARE_METATYPE(BluezInterfaces)
+Q_DECLARE_METATYPE(BluezObjects)
+
 static bool removeRingBond(const QString &id)
 {
     if (!QRegExp("hci[0-9]+/dev_[0-9A-Fa-f]{2}(_[0-9A-Fa-f]{2}){5}").exactMatch(id))
         return false;
-    const QString path = QStringLiteral("/org/bluez/") + id;
+    qDBusRegisterMetaType<BluezInterfaces>();
+    qDBusRegisterMetaType<BluezObjects>();
     auto bus = QDBusConnection::systemBus();
-    auto get = QDBusMessage::createMethodCall("org.bluez", path,
-        "org.freedesktop.DBus.Properties", "Get");
-    get << QStringLiteral("org.bluez.Device1") << QStringLiteral("UUIDs");
-    QDBusReply<QDBusVariant> services = bus.call(get, QDBus::Block, 1500);
-    if (!services.isValid() || !services.value().variant().toStringList().contains(
-            QStringLiteral("98ed0001-a541-11e4-b6a0-0002a5d5c51b"), Qt::CaseInsensitive))
-        return false;
+    auto get = QDBusMessage::createMethodCall("org.bluez", "/",
+        "org.freedesktop.DBus.ObjectManager", "GetManagedObjects");
+    QDBusReply<BluezObjects> reply = bus.call(get, QDBus::Block, 1500);
+    if (!reply.isValid()) return false;
+    const auto objects = reply.value();
+    QString path;
+    bool powered = false;
+    for (auto it = objects.constBegin(); it != objects.constEnd(); ++it) {
+        const auto adapter = it.value().value("org.bluez.Adapter1");
+        powered |= adapter.value("Powered").toBool();
+        const QString candidate = it.key().path();
+        if (!candidate.endsWith(id.mid(id.indexOf('/')), Qt::CaseInsensitive)
+                || !it.value().contains("org.bluez.Device1")) continue;
+        const auto device = it.value().value("org.bluez.Device1");
+        if (!device.value("Paired").toBool() && !device.value("Bonded").toBool())
+            continue;
+        if (!path.isEmpty() || !device.value("UUIDs").toStringList().contains(
+                QStringLiteral("98ed0001-a541-11e4-b6a0-0002a5d5c51b"), Qt::CaseInsensitive))
+            return false;
+        path = candidate;
+    }
+    // A previous attempt or the user may already have removed the bond.
+    if (path.isEmpty()) return powered;
     auto remove = QDBusMessage::createMethodCall("org.bluez",
         path.left(path.lastIndexOf('/')), "org.bluez.Adapter1", "RemoveDevice");
     remove << QVariant::fromValue(QDBusObjectPath(path));
     return bus.call(remove, QDBus::Block, 2500).type() == QDBusMessage::ReplyMessage;
 }
 
-void OuraController::forgetRing(bool removeBond)
+bool OuraController::removeStaleBond(const QString &id)
 {
-    if (removeBond && !removeRingBond(m_ringAddress)) {
-        setErrorText(tr("Could not remove the Bluetooth bond. Check Sailfish Bluetooth settings. Your app key was kept."));
-        return;
+    // Recovery for older app versions that discarded the address and key.
+    if (m_busy || m_liveActive || !m_ringAddress.isEmpty() || m_hasKey || id.isEmpty())
+        return false;
+    const auto devices = QJsonDocument::fromJson(m_scanResultsJson.toUtf8())
+                             .object().value("devices").toArray();
+    for (const auto &device : devices) {
+        if (device.toObject().value("id").toString() != id) continue;
+        if (!removeRingBond(id)) {
+            setErrorText(tr("Could not verify or remove this pairing. Check Sailfish Bluetooth settings."));
+            return false;
+        }
+        setScanResultsJson(QString());
+        setErrorText(QString());
+        return true;
     }
-    // Stop all helper activity; queued results are discarded via generation bump.
-    stopLiveHr();
-    ++m_generation;
-    m_queue.clear();
-    if (m_process) {
-        m_process->kill();
-    }
+    setErrorText(tr("Scan again before removing a pairing."));
+    return false;
+}
 
+bool OuraController::forgetRing()
+{
+    if (m_busy || m_liveActive) {
+        setErrorText(tr("Wait for the current ring operation to finish."));
+        return false;
+    }
+    // An imported key can exist before a ring has been selected.
+    if (!m_ringAddress.isEmpty() && !removeRingBond(m_ringAddress)) {
+        setErrorText(tr("Could not verify or remove the Bluetooth pairing. Turn on Bluetooth and try again. Your app key was kept."));
+        return false;
+    }
     if (QFile::exists(keyPath()) && !QFile::remove(keyPath())) {
         setErrorText(tr("Could not remove the app key."));
-        return;
+        return false;
     }
-    m_setupDone = true;
+    m_setupDone = false;
     setRingAddressProperty(QString());
     setRingNameProperty(QString());
     setRingInfoJson(QString());
     setScanResultsJson(QString());
-    setSummaryJson(QString());
-    setHourlyHrJson(QString());
     setLiveBpm(0);
     setLiveIbiMs(0);
     updateHasKey();
-    if (!saveSettings()) return;
+    if (!saveSettings()) return false;
     setErrorText(QString());
-    setInfoText(QStringLiteral("Ring forgotten"));
-    qInfo() << "forgetRing: key removed, DB kept at" << dbPath();
+    setInfoText(tr("Ring forgotten. Synced history is still on this phone."));
+    return true;
 }
 
 void OuraController::startLiveHr(int seconds)
