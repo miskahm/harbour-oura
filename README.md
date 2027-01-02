@@ -15,7 +15,7 @@ A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE 
 - **Interactive cover.** Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 - **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
 - **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
-- **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** Protocol, sync, storage, and metrics come from those MIT-licensed Rust projects, compiled into a small helper binary.
+- **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** The app includes the MIT-licensed Rust code for ring communication, sync, storage and metrics. Install just the Oura RPM.
 
 Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
 
@@ -48,14 +48,19 @@ Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Sele
 
 ## How it works
 
-```
-Silica QML UI  ──>  OuraController (C++)  ──JSON CLI──>  oura-sailfish-helper (Rust)
-                                                         ├─ oura-link  (BLE via BlueZ D-Bus)
-                                                         ├─ oura-store (SQLite)
-                                                         └─ oura-summary (metrics)
+The RPM installs one executable, `/usr/bin/harbour-oura`. It contains the Silica interface, the C++ controller and the statically linked Rust backend.
+
+For ring operations, the controller uses `QProcess` to launch a child process running that same executable with `--oura-helper`. The child runs the Rust backend without starting another UI. It returns JSON to the controller and exits when the operation finishes.
+
+```text
+harbour-oura  (Silica QML and C++)
+└─ harbour-oura --oura-helper <command>  (Rust)
+   ├─ oura-link     Bluetooth LE via BlueZ D-Bus
+   ├─ oura-store    SQLite storage
+   └─ oura-summary  Health metrics
 ```
 
-The UI never blocks: every operation is an async `QProcess` call returning a JSON envelope. The app launches its own executable with `--oura-helper` to run the linked Rust backend in a child process. Ring data lives in `~/.local/share/harbour-oura/harbour-oura/` (`oura.db`, `oura.key`, `settings.json`, `debug.log`).
+Local data lives in `~/.local/share/harbour-oura/harbour-oura/`. This directory contains the ring database, pairing key, settings, tags and debug log.
 
 ## Pairing a ring
 
@@ -64,7 +69,7 @@ The UI never blocks: every operation is an async `QProcess` call returning a JSO
 3. Confirm pairing. If Sailfish denies the Bluetooth pairing request, pair the ring under **Settings → Bluetooth**, then return to the app and scan again. The app checks the system bond before installing its app key. It stores that key in an owner-only file on the phone.
 4. Tap **Sync now**. The app can reconnect to the saved Oura device even when a scan reports no signal strength.
 
-> SailJail asks for Bluetooth to communicate with your ring and Documents for optional Routes sharing. The helper ships a patched [bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) that no longer forces `Adapter.Powered = true` (Sailfish's sandbox blocks the privileged radio operation); scanning with Bluetooth already enabled works inside the jail (verified on a Sailfish OS 5.2 device). Version 0.3.1 links the Rust backend into one executable and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
+> Sailjail requests Bluetooth access for the ring and Documents access for optional Routes sharing. Enable Bluetooth before scanning. The app uses a [patched bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) to avoid a privileged radio operation and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
 
 ## Routes integration
 
@@ -79,11 +84,11 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 
 ### Layout
 
-- `backend/` — Rust workspace: `helper` (CLI binary) plus vendored `open_oura` / `open_health` crates under `backend/third_party/`.
+- `backend/` — Rust workspace containing the `helper` crate (static library for the app and standalone CLI for host testing) and vendored `open_oura` / `open_health` crates under `backend/third_party/`.
 - `qml/` — Silica UI (`pages/`, `cover/`, `components/`, `fixtures/` embedded via qrc).
 - `src/` — C++ `OuraController` and `main.cpp`.
 - `rpm/`, `CMakeLists.txt`, `harbour-oura.desktop` — packaging.
-- `build-helper.sh` — cross-builds the helper in the `sfbuild` podman container and writes `prebuilt/liboura_sailfish_helper.a`.
+- `build-helper.sh` — cross-builds the Rust backend in the `sfbuild` podman container and writes `prebuilt/liboura_sailfish_helper.a`.
 - `PLAN.md` — architecture and CLI/controller/UI contracts.
 
 ### Dashboard and optional model checks
@@ -104,7 +109,9 @@ PYTHONPATH=/path/to/open_health/tools python tests/local_models.py --nssa
 
 This checks loading and a subset of synthetic calls. The Atlas trendline probe tests linear inputs over four window lengths and a short-history rejection. Its metric selector is unverified. Dashboard trends use native calendar arithmetic. Daytime stress requires time-aligned signals beyond the daily summaries. Sleep staging still requires separate classifier weights for inference. Activity 3.1.15 takes optional settings matrices where 3.1.12 accepted scalar options. The host-only `tools/local_cva.py` adapter selects CVA 1.3.0 for 50 Hz PPG (1,500 samples per segment with timestamps) or 2.1.5 for 128-feature embeddings. Passing raw samples to 2.1.5 causes error 112. Its synthetic test checks the interface using random features. Generating compatible embeddings from ring signals remains unresolved. Known blocked probes are reported separately from unexpected failures. These checks do not establish accuracy or on-device compatibility.
 
-### Build the helper
+### Build the Rust backend separately (optional)
+
+The RPM build runs the cross-build automatically. Use these commands for backend development.
 
 ```sh
 ./build-helper.sh            # cross-build aarch64 in sfbuild -> prebuilt/liboura_sailfish_helper.a
@@ -127,13 +134,16 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-scp dist/harbour-oura-*.aarch64.rpm root@<phone>:/tmp/
-ssh root@<phone> "rpm -Uvh /tmp/harbour-oura-*.aarch64.rpm"
+rpm_file=harbour-oura-0.6.4-1.aarch64.rpm
+scp "dist/$rpm_file" root@phone:/tmp/
+ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
 
-## Helper CLI (summary)
+## Built-in command line
 
-Every command prints `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message"}}` (except `live-hr`, which streams NDJSON). Commands: `version`, `scan`, `info`, `pair`, `sync`, `summary`, `hourly-hr`, `live-hr`. See `PLAN.md` for the full contract.
+On Sailfish, run `/usr/bin/harbour-oura --oura-helper version` to check the backend. On a development host, `./build-helper.sh --host` builds `backend/target/release/oura-sailfish-helper`, which accepts commands directly.
+
+Available commands are `version`, `scan`, `info`, `pair`, `sync`, `summary`, `hourly-hr` and `live-hr`. Each returns a JSON success or error object, except `live-hr`, which streams newline-delimited JSON.
 
 ## QA harness & Sailfish gotchas
 
