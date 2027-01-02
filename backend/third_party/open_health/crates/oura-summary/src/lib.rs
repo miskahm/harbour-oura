@@ -1526,6 +1526,61 @@ fn asleep_span(sleep_state: &[(i64, i64)], from_ds: i64, to_ds: i64) -> Option<(
     (last > first).then(|| (window[first].0, window[last].0))
 }
 
+// A short bedtime marker is also emitted during quiet wakefulness. Check it
+// before merging or extending it: temperature and accelerometer packets alone
+// can otherwise turn several unrelated fragments into a full night.
+fn supported_bed(
+    bed: &BedPeriod,
+    runs: &[RingSleep],
+    states: &[(i64, i64, i64)],
+    unix_s_at: impl Fn(i64, i64) -> f64,
+) -> bool {
+    const NAP_DS: i64 = 15 * 60 * 10;
+    let duration = bed.end_ds.saturating_sub(bed.start_ds);
+    if duration >= MIN_DERIVED_BED_DS {
+        return true;
+    }
+    if duration < NAP_DS {
+        return false;
+    }
+    // Count only consecutive asleep observations in this boot. The normal
+    // cadence is below a minute. A missing stretch is not sleep evidence.
+    let mut previous = None;
+    let mut sustained = 0;
+    for &(ds, captured, state) in states {
+        if !(bed.start_ds..=bed.end_ds).contains(&ds)
+            || (unix_s_at(ds, captured) - unix_s_at(ds, bed.captured_unix)).abs() > 300.
+        {
+            continue;
+        }
+        let gap = ds - previous.unwrap_or(ds);
+        if state == 1 && (0..=1200).contains(&gap) {
+            sustained += gap;
+        } else {
+            sustained = 0;
+        }
+        previous = (state == 1).then_some(ds);
+        if sustained >= NAP_DS {
+            return true;
+        }
+    }
+    let epoch = (RING_STAGE_EPOCH_S * 10.) as i64;
+    runs.iter().any(|run| {
+        if run.end_ds <= bed.start_ds || run.start_ds >= bed.end_ds {
+            return false;
+        }
+        let at = run.start_ds.max(bed.start_ds);
+        if (unix_s_at(at, run.captured_unix) - unix_s_at(at, bed.captured_unix)).abs() > 300. {
+            return false;
+        }
+        let asleep = run.codes.iter().enumerate().filter(|(i, code)| {
+            let t = run.start_ds + *i as i64 * epoch;
+            t >= bed.start_ds && t + epoch <= bed.end_ds && (1..=3).contains(*code)
+        }).count();
+        asleep as i64 * epoch >= NAP_DS
+    })
+}
+
 fn normalize_bed_periods(
     mut periods: Vec<BedPeriod>,
     sleep_support: &[(i64, i64)],
@@ -1560,6 +1615,9 @@ fn normalize_bed_periods(
             let same_epoch =
                 (wall_gap_s - raw_gap_ds as f64 / 10.0).abs() <= EPOCH_ALIGNMENT_SLACK_S;
             if same_epoch
+                && (raw_gap_ds <= 0
+                    || (previous.end_ds - previous.start_ds >= MIN_DERIVED_BED_DS
+                        && period.end_ds - period.start_ds >= MIN_DERIVED_BED_DS))
                 && raw_gap_ds <= MAX_BED_BREAK_DS
                 && wall_gap_s <= MAX_BED_BREAK_DS as f64 / 10.0
                 && raw_gap_ds >= -MAX_SLEEP_SIGNAL_EXTENSION_DS
@@ -1590,7 +1648,7 @@ fn normalize_bed_periods(
 
     let mut periods = merge_adjacent(periods);
     for period in &mut periods {
-        if period.staged {
+        if period.staged || period.end_ds - period.start_ds < MIN_DERIVED_BED_DS {
             continue;
         }
         let original_end = period.end_ds;
@@ -2132,7 +2190,7 @@ pub fn build_summary(
     let mut sleep_support: Vec<(i64, i64)> = Vec::new();
     let mut ring_hypnogram_pages: Vec<(i64, i64, i64, Vec<i64>)> = Vec::new();
     // (ds, sleep_state) straight from the ring: its own asleep/awake call per window.
-    let mut ring_sleep_state: Vec<(i64, i64)> = Vec::new();
+    let mut state_samples = Vec::new();
     let mut pulse_support: Vec<(i64, i64, usize)> = Vec::new();
     let mut latest_hr: Option<(f64, f64)> = None; // (wall-clock unix, bpm)
     let mut present_recent = std::collections::HashSet::new();
@@ -2205,7 +2263,7 @@ pub fn build_summary(
         if n == "sleep_period_information_2" {
             if let Ok(v) = serde_json::from_str::<Value>(jstr) {
                 if let Some(state) = v["sleep_state"].as_i64() {
-                    ring_sleep_state.push((*ds, state));
+                    state_samples.push((*ds, *cu, state));
                 }
             }
         }
@@ -2236,6 +2294,18 @@ pub fn build_summary(
         }
     }
     let ring_sleeps = ring_sleep_runs(&ring_hypnogram_pages);
+    let bedtime_overrides = read_bedtime_overrides(db);
+    let mut unconfirmed_beds = 0usize;
+    raw_beds.retain(|bed| {
+        let keep = supported_bed(bed, &ring_sleeps, &state_samples, unix_s_at)
+            || bedtime_overrides.contains_key(&format!("{}:{}", bed.start_ds, bed.captured_unix))
+            || bedtime_overrides.contains_key(&bed.start_ds.to_string());
+        if !keep {
+            unconfirmed_beds += 1;
+        }
+        keep
+    });
+    let ring_sleep_state: Vec<_> = state_samples.into_iter().map(|(ds, _, state)| (ds, state)).collect();
     raw_beds.extend(beds_from_sleep_signal(
         &raw_beds,
         &ring_sleeps,
@@ -2289,7 +2359,6 @@ pub fn build_summary(
         })
         .collect();
 
-    let bedtime_overrides = read_bedtime_overrides(db);
     let mut nights: Vec<Night> = beds
         .iter()
         .map(|bed| {
@@ -3182,6 +3251,7 @@ pub fn build_summary(
         "training": training,
         "activity_profile": activity_profile,
         "activity_daily": activity_daily,
+        "unconfirmed_bedtimes": unconfirmed_beds,
         "vitals": {
             "hrv": trend(&hrv_stat),
             "rhr": trend(&rhr_stat),
@@ -3551,6 +3621,27 @@ mod tests {
     }
 
     #[test]
+    fn short_markers_require_sleep_evidence_before_merging() {
+        let minute = 600;
+        let clock = |ds: i64, cu: i64| ds as f64 / 10. + cu as f64;
+        let periods = [bed(0, 12 * minute), bed(88 * minute, 106 * minute),
+            bed(122 * minute, 149 * minute)];
+        assert!(periods.iter().all(|p| !supported_bed(p, &[], &[], clock)));
+        let nap = bed(0, 20 * minute);
+        let mut run = RingSleep { start_ds: 0, end_ds: nap.end_ds, captured_unix: 1, codes: vec![4; 40] };
+        assert!(!supported_bed(&nap, std::slice::from_ref(&run), &[], clock));
+        run.codes[..30].fill(2);
+        assert!(supported_bed(&nap, std::slice::from_ref(&run), &[], clock));
+        run.captured_unix += 86400;
+        assert!(!supported_bed(&nap, &[run], &[], clock));
+        let sparse: Vec<_> = [0, 1, 2, 18, 19].map(|i| (i * minute, 1, 1)).to_vec();
+        assert!(!supported_bed(&nap, &[], &sparse, clock));
+        let states: Vec<_> = (0..=20).map(|i| (i * minute, 1, 1)).collect();
+        assert!(supported_bed(&nap, &[], &states, clock));
+        assert!(supported_bed(&bed(0, 60 * minute), &[], &[], clock));
+    }
+
+    #[test]
     fn brief_wake_does_not_split_one_night() {
         let periods = vec![
             bed(0, 5 * 3600 * 10),
@@ -3657,7 +3748,7 @@ mod tests {
             &[],
             |ds, _| ds as f64 / 10.0,
         );
-        assert_eq!(got[0].end_ds, 5 * minute);
+        assert_eq!(got[0].end_ds, 0);
     }
 
     #[test]

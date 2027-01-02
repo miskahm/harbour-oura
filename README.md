@@ -8,15 +8,20 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.17.1
+
+- **Sleep detection.** Short bedtime markers without sleep evidence no longer combine into a long sleep during quiet wakefulness. Existing history is recalculated when the app opens. The ring records stay intact.
+- **Naps.** Short sessions can still appear when the ring supplies sleep stages or sustained asleep states. A real nap without this evidence may be missed. See [sleep timing and limits](README.md#sleep-timing-and-limits).
+
+<details>
+<summary>Earlier releases</summary>
+
 ## What's in 0.17.0
 
 - **Steps.** Today and the Activity cover show the latest movement data time. The estimate updates after sync and no longer rounds to hundreds. Short or light walks may still contribute zero. See [how steps are estimated](READINESS.md#steps-and-energy-after-a-sync).
 - **Bluetooth.** Retry a pending BlueZ connection once when the selected ring is still disconnected. The app keeps the existing pairing.
 - **Heart rate and workouts.** The hourly chart and dashboard use the same latest dated pulse. Workout energy requires a matching ring and an unambiguous start time.
 - **Performance.** Faster history queries, Routes matching and activity reviews. See the [benchmark and review](REVIEW.md).
-
-<details>
-<summary>Earlier releases</summary>
 
 ## What's in 0.16.0
 
@@ -147,6 +152,12 @@ harbour-oura  (Silica QML and C++)
 The app uses [open_oura](https://github.com/Th0rgal/open_oura) for ring communication and storage and [open_health](https://github.com/Th0rgal/open_health) for local analysis.
 
 Local data lives in `~/.local/share/harbour-oura/harbour-oura/`. This directory contains the ring database, pairing key, settings, tags and debug log.
+
+## Sleep timing and limits
+
+[Oura’s sleep timing guide](https://support.ouraring.com/hc/en-us/articles/360025445994-Edit-Bedtime-and-Wake-Up-Time) explains that stillness while awake can resemble sleep. [Oura’s nap guide](https://support.ouraring.com/hc/en-us/articles/1500009653181-Nap-Detection) describes naps of 15 minutes to three hours with evidence of a sleep stage.
+
+Sailfish applies a local rule before combining bedtime markers. Markers under an hour require at least 15 minutes of sleep stages or sustained asleep states, unless a manual override exists. Temperature and accelerometer packets alone cannot establish a nap. Longer bedtime markers still indicate time in bed and can include awake time. A later sync can add evidence for a previously omitted session.
 
 ## Pairing a ring
 
@@ -309,7 +320,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.17.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.17.1-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

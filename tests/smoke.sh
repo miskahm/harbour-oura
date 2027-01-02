@@ -194,6 +194,24 @@ with sqlite3.connect(root / "oura.db") as db:
 assert recalculate()["workout_energy"] == summary["workout_energy"]
 print("ok   workout energy requires matching ring")
 
+# Quiet evening: distinct short markers and continuous telemetry must
+# not grow into a night, even if they span several hours in total.
+with sqlite3.connect(root / "oura.db") as db:
+    serial, base, captured = db.execute("SELECT serial,max(ring_timestamp),captured_unix FROM events WHERE tag=118").fetchone()
+    def insert_marker(tag, stamp, body):
+        db.execute("""INSERT INTO events(serial,tag,name,ring_timestamp,body,decoded_json,captured_unix)
+            VALUES(?,?,?,?,?,?,?)""",(serial,tag,"bedtime_period" if tag==118 else "sleep_acm_period",
+            base+stamp*600, bytes([tag])+stamp.to_bytes(2,"little"),json.dumps(body),captured+14400))
+    for a,b in [(10,22),(98,116),(132,159)]:
+        insert_marker(118,b,dict(bedtime_start_ds=base+a*600,bedtime_end_ds=base+b*600))
+    for m in range(10,211,5):
+        insert_marker(114,m,dict(acm_mad=[1]))
+checked = recalculate()
+assert checked["unconfirmed_bedtimes"] == 3 and len(checked["nights"]) == 10
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("DELETE FROM events WHERE tag IN (118,114) AND ring_timestamp>?",(base,))
+print("ok   unconfirmed bedtime fragments cannot become a night")
+
 # One ratio-only night and nine with both sources, all on the same demo ring.
 with sqlite3.connect(root / "oura.db") as db:
     db.execute("""INSERT INTO events(serial, tag, name, ring_timestamp, body, decoded_json, captured_unix)

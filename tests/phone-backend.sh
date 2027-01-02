@@ -7,13 +7,26 @@ cd "$(dirname "$0")/../backend"
 phone=${1:?Usage: tests/phone-backend.sh root@phone [candidate.rpm]}
 options=(-o BatchMode=yes -i "${SSH_KEY:-$HOME/.ssh/id_ed25519}")
 source ../tests/phone-version.sh
-minor=$(phone_minor "$rpm" ../rpm/harbour-oura.spec)
+release=$(phone_version "$rpm" ../rpm/harbour-oura.spec)
 remote=$(ssh "${options[@]}" "$phone" 'mktemp -d /tmp/oura-test.XXXXXXXX')
 [[ $remote =~ ^/tmp/oura-test\.[A-Za-z0-9]+$ ]]
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"; ssh "${options[@]}" "$phone" "rm -rf $remote"' EXIT
 cargo run --locked -q -p oura-sailfish-helper --example seed_demo -- "$tmp/oura.db" "$tmp/fixtures" >/dev/null
-scp -O "${options[@]}" "$tmp/oura.db" "$phone:$remote/"
+python3 - "$tmp" <<'PYTHON'
+import shutil, sqlite3, sys, json
+from pathlib import Path
+root = Path(sys.argv[1])
+shutil.copyfile(root / "oura.db", root / "awake.db")
+with sqlite3.connect(root / "awake.db") as db:
+    serial, base, captured = db.execute("SELECT serial,max(ring_timestamp),captured_unix FROM events WHERE tag=118").fetchone()
+    db.execute("DELETE FROM events WHERE tag NOT IN (66,80,128)")
+    for a,b in [(0,13),(88,106),(122,149)]:
+        db.execute("""INSERT INTO events(serial,tag,name,ring_timestamp,body,decoded_json,captured_unix)
+            VALUES(?,118,'bedtime_period',?,?,?,?)""",
+            (serial,base+b*600,bytes([b]),json.dumps(dict(bedtime_start_ds=base+a*600,bedtime_end_ds=base+b*600)),captured+b*60))
+PYTHON
+scp -O "${options[@]}" "$tmp/oura.db" "$tmp/awake.db" "$phone:$remote/"
 if [[ -n $rpm ]]; then
     bsdtar -xOf "$rpm" ./usr/bin/harbour-oura >"$tmp/candidate"
     chmod 755 "$tmp/candidate"
@@ -28,10 +41,11 @@ if [ -x ./candidate ]; then app=./candidate; fi
 "$app" --oura-helper version
 "$app" --oura-helper summary --db "$PWD/oura.db" --tz-offset 2
 "$app" --oura-helper hourly-hr --db "$PWD/oura.db" --tz-offset 2 --days 7
+"$app" --oura-helper summary --db "$PWD/awake.db" --tz-offset 2
 REMOTE
-python3 - "$tmp/results" "$minor" "${2:-}" <<'PY'
+python3 - "$tmp/results" "$release" "${2:-}" <<'PY'
 import json, sys
-version, summary, hourly = [json.loads(row)["data"] for row in open(sys.argv[1])]
+version, summary, hourly, awake = [json.loads(row)["data"] for row in open(sys.argv[1])]
 assert version["name"] == "oura-sailfish-helper"
 assert len(summary["nights"]) == 10 and summary["device"]["serial"] == "DEMO0001"
 for night in summary["nights"]:
@@ -39,7 +53,12 @@ for night in summary["nights"]:
     assert 0 < night["spo2_mean"] <= 100
 assert any(day["steps"] > 0 for day in summary["activity_daily"].values())
 assert hourly["hours"] and hourly["latest"] is not None
-minor = int(sys.argv[2])
+release = tuple(map(int, sys.argv[2].split(".")))
+minor = release[1]
+if release >= (0, 17, 1):
+    assert awake["unconfirmed_bedtimes"] == 3 and not awake["nights"]
+    assert awake["activity_daily"] and awake["vitals"]["hr"]["latest"] == 67
+    print("Quiet evening excluded with activity and pulse retained")
 if minor >= 9:
     latest = summary["activity_suggestions"][0]
     assert (latest["start"], latest["duration_min"]) == ("17:30", 30)

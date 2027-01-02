@@ -1,6 +1,6 @@
 # Sourced by the two Jolla harnesses after configuring SSH. A missing feature
 # must not silently lower the expectations for the build being exercised.
-phone_minor() {
+phone_version() {
     local version
     if [[ -z $1 ]]; then
         version=$(ssh "${options[@]}" "$phone" "rpm -q --qf '%{VERSION}' harbour-oura") || return 1
@@ -12,9 +12,16 @@ phone_minor() {
     fi
     if [[ $version =~ ^0\.([0-9]+)\.[0-9]+$ ]]; then
         echo "Testing harbour-oura $version" >&2
-        echo "${BASH_REMATCH[1]}"
+        echo "$version"
     else
         echo "Unsupported harbour-oura version: $version" >&2
         return 1
     fi
+}
+
+phone_minor() {
+    local version
+    version=$(phone_version "$@") || return 1
+    version=${version#0.}
+    echo "${version%.*}"
 }
