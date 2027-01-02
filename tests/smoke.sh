@@ -89,7 +89,7 @@ run_err sync-missing-key "" sync --address aa:bb --key-file "$TMP/no.key" --db "
 # Verify the important shape of summary and hourly HR output.
 "$HELPER" summary --db "$TMP/oura.db" --tz-offset 2 > "$TMP/summary.json"
 "$HELPER" hourly-hr --db "$TMP/oura.db" --tz-offset 2 --days 7 > "$TMP/hourly.json"
-python3 - "$TMP/summary.json" "$TMP/hourly.json" <<'PY'
+python3 - "$TMP/summary.json" "$TMP/hourly.json" "$HELPER" <<'PY'
 import json, sys
 summary = json.load(open(sys.argv[1]))["data"]
 hourly = json.load(open(sys.argv[2]))["data"]
@@ -102,7 +102,54 @@ assert summary["device"]["serial"] == "DEMO0001"
 assert summary["symptoms"]["available"] is True
 assert len(hourly["hours"]) > 0
 assert hourly["latest"] is not None
+assert "profile" not in summary
+assert n["spo2_source"] == "firmware" and n["skin_temp_source"] == "window"
+assert any(n["hr_low_before_wake_min"] is not None for n in summary["nights"])
 print("ok   summary/hourly shape")
+
+import sqlite3, subprocess
+from pathlib import Path
+root = Path(sys.argv[1]).parent
+settings = root / "settings.json"
+profile = dict(sex="F", age=42, weightKg=63.5, heightCm=162, ringSize=8)
+
+def recalculate():
+    data = json.loads(subprocess.check_output([
+        sys.argv[3], "summary", "--db", str(root / "oura.db"), "--tz-offset", "2"
+    ]))["data"]
+    assert "profile" not in data
+    return data
+
+def estimate(**changes):
+    settings.write_text(json.dumps(dict(ringName="QA DEMO0001", cvaProfile=dict(profile, **changes))))
+    return recalculate()["fitness"]["vo2max"]
+
+default = estimate()
+profile["useForEstimates"] = True
+custom = estimate()
+assert custom != default
+assert estimate(age=60) < custom
+assert estimate(sex="M") > custom
+assert estimate(weightKg=80) < custom
+assert estimate(weightKg=None) == default
+assert estimate(useForEstimates=False) == default
+settings.unlink()
+print("ok   profile opt-in and recalculation")
+
+# One ratio-only night and nine with both sources, all on the same demo ring.
+with sqlite3.connect(root / "oura.db") as db:
+    db.execute("""INSERT INTO events(serial, tag, name, ring_timestamp, body, decoded_json, captured_unix)
+        SELECT serial, 139, 'spo2_r_pi_event', ring_timestamp, body, ?, captured_unix
+        FROM events WHERE tag=111""", (json.dumps({"r":[0.6]}),))
+    db.execute("UPDATE events SET decoded_json=? WHERE id=(SELECT min(id) FROM events WHERE tag=111)",
+               (json.dumps({"spo2_percent":[0,101]}),))
+mixed = recalculate()["nights"]
+assert sum(n["spo2_source"] == "estimated" for n in mixed) == 1
+assert sum(n["spo2_source"] == "firmware" for n in mixed) == 9
+for prev, new in zip(summary["nights"], mixed):
+    if new["spo2_source"] == "firmware":
+        assert prev["series_t"]["spo2"] == new["series_t"]["spo2"]
+print("ok   mixed nightly oxygen sources")
 PY
 
 # Fixtures committed in the repo must be valid JSON with expected shape.

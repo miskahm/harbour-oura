@@ -283,7 +283,10 @@ bool OuraController::saveCvaProfile(const QVariantMap &values)
             return false;
         }
         next = {{"sex", sex}, {"age", age}, {"heightCm", height}, {"ringSize", size}};
-        if (weight > 0) next.insert("weightKg", weight);
+        if (weight > 0) {
+            next.insert("weightKg", weight);
+            if (v.value("useForEstimates").toBool()) next.insert("useForEstimates", true);
+        }
     }
     const auto previous = m_cvaProfile;
     m_cvaProfile = next;

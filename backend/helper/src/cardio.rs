@@ -1,6 +1,5 @@
 //! Experimental CVA. Only grouped baseline results reach the Qt process.
 use anyhow::{ensure, Result};
-use oura_store::storage::Store;
 use oura_summary::{ModelInputs, ModelOutputs, ModelRunner};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -15,10 +14,52 @@ const MODEL: &str = "/usr/share/harbour-oura/cva/cva_1_3_0.pt";
 type Nights = BTreeMap<i64, Vec<(i64, Vec<i32>)>>;
 type Daily = BTreeMap<i64, [f64; 2]>;
 
-pub struct Runner;
+pub struct Runner(Value);
+
+impl Runner {
+    pub fn load(db: &Path) -> Self {
+        Self(
+            std::fs::read(db.with_file_name("settings.json"))
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default(),
+        )
+    }
+
+    fn paired(&self, (serial, mac): (&str, &str)) -> Option<&Value> {
+        let settings = &self.0;
+        let paired = !serial.is_empty()
+            && settings["ringName"]
+                .as_str()
+                .is_some_and(|s| s.ends_with(&format!(" {serial}")))
+            || (mac.len() == 17
+                && settings["ringAddress"].as_str().is_some_and(|s| {
+                    s.to_lowercase()
+                        .ends_with(&format!("/dev_{}", mac.to_lowercase().replace(':', "_")))
+                }));
+        (paired && settings["demoMode"] != true).then_some(&settings["cvaProfile"])
+    }
+}
+
 impl ModelRunner for Runner {
+    fn demographics(&self, device: Option<(&str, &str)>) -> Option<oura_summary::Demographics> {
+        let v = self.paired(device?)?;
+        let [sex, height_m, age, ring_size] = profile(v)?;
+        let weight_kg = v["weightKg"].as_f64()?;
+        (v["useForEstimates"] == true && weight_kg > 0. && weight_kg < 1000.).then_some(
+            oura_summary::Demographics {
+                sex: if sex == 1. { 'M' } else { 'F' },
+                height_m,
+                age,
+                ring_size,
+                weight_kg,
+            },
+        )
+    }
+
     fn run(&self, input: ModelInputs) -> ModelOutputs {
-        let state = baseline(input).unwrap_or_else(|_| json!({"status":"unavailable"}));
+        let user = input.device.and_then(|d| self.paired(d)).and_then(profile);
+        let state = baseline(input, user).unwrap_or_else(|_| json!({"status":"unavailable"}));
         ModelOutputs {
             cva: Some(state),
             ..Default::default()
@@ -128,11 +169,10 @@ fn day(unix: f64, tz: f64) -> i64 {
     ((unix + tz * 3600.) / 86400.).floor() as i64
 }
 
-fn baseline(input: ModelInputs) -> Result<Value> {
+fn baseline(input: ModelInputs, user: Option<[f64; 4]>) -> Result<Value> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs_f64();
     let today = day(now, input.tz);
-    let store = Store::open_read_only(input.db)?;
-    let Some((serial, _, _, _, mac, _, _, _)) = store.device_info()? else {
+    let Some((serial, _)) = input.device else {
         return Ok(json!({"status":"unpaired"}));
     };
     let conn = Connection::open_with_flags(input.db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -158,7 +198,7 @@ fn baseline(input: ModelInputs) -> Result<Value> {
     }
     let mut nights = Nights::new();
     if !windows.is_empty() {
-        segments(&conn, &serial, |start, end, cap, wave| {
+        segments(&conn, serial, |start, end, cap, wave| {
             let Some(t) = input.clock.dated_unix(start, cap) else {
                 return;
             };
@@ -176,23 +216,6 @@ fn baseline(input: ModelInputs) -> Result<Value> {
         values.sort_by_key(|v| v.0);
         values.dedup_by_key(|v| v.0);
     }
-    let settings: Value = std::fs::read(input.db.with_file_name("settings.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
-    let paired = settings["ringName"]
-        .as_str()
-        .is_some_and(|s| s.ends_with(&format!(" {serial}")))
-        || (mac.len() == 17
-            && settings["ringAddress"].as_str().is_some_and(|s| {
-                s.to_lowercase()
-                    .ends_with(&format!("/dev_{}", mac.to_lowercase().replace(':', "_")))
-            }));
-    let user = if paired && settings["demoMode"] != true {
-        profile(&settings["cvaProfile"])
-    } else {
-        None
-    };
     Ok(evaluate(
         nights,
         today,
@@ -307,6 +330,26 @@ mod tests {
         assert_eq!(v["age"], 41.);
         assert_eq!(v["delta"], 6.);
     }
+    #[test]
+    fn estimates_require_consent_weight_and_matching_ring() {
+        let mut r = Runner(json!({"ringName":"QA TEST", "cvaProfile":{
+            "sex":"F","ringSize":8,"age":42,"heightCm":162,"weightKg":63.5}}));
+        let device = Some(("TEST", ""));
+        assert!(r.demographics(device).is_none());
+        r.0["cvaProfile"]["useForEstimates"] = json!(true);
+        let d = r.demographics(device).unwrap();
+        assert_eq!(
+            (d.sex, d.age, d.height_m, d.weight_kg),
+            ('F', 42., 1.62, 63.5)
+        );
+        assert!(r.demographics(Some(("OTHER", ""))).is_none());
+        r.0["demoMode"] = json!(true);
+        assert!(r.demographics(device).is_none());
+        r.0["demoMode"] = json!(false);
+        r.0["cvaProfile"]["weightKg"] = Value::Null;
+        assert!(r.demographics(device).is_none());
+    }
+
     #[test]
     fn profile_requires_explicit_values() {
         assert!(profile(&json!({})).is_none());

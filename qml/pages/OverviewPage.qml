@@ -762,7 +762,8 @@ Page {
                             return (n && Format.isNum(n.skin_temp)) ? Format.fmt(n.skin_temp, 1) : "\u2014";
                         }
                         unit: qsTr("\u00b0C")
-                        sublabel: page.vitalIndex ? qsTr("selected night") : qsTr("last night")
+                        sublabel: page.vitalNight && page.vitalNight.skin_temp_source === "mean"
+                                  ? qsTr("sparse mean") : page.vitalIndex ? qsTr("selected night") : qsTr("last night")
                         series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "skin_temp") : page.skinTempSpark
                         accent: Chart.colors.chart
                     }
@@ -775,7 +776,9 @@ Page {
                             return (n && Format.isNum(n.spo2_mean)) ? Format.fmt(n.spo2_mean, 0) : "\u2014";
                         }
                         unit: qsTr("%")
-                        sublabel: page.vitalIndex ? qsTr("selected night") : qsTr("last night")
+                        sublabel: page.vitalNight && page.vitalNight.spo2_source === "estimated"
+                                  ? qsTr("estimated") : page.vitalNight && page.vitalNight.spo2_source === "firmware"
+                                  ? qsTr("ring reading") : ""
                         series: page.vitalIndex ? Format.nightSeries(page.vitalHistory, "spo2_mean") : page.spo2Spark
                         accent: Chart.colors.chart
                     }
@@ -800,6 +803,16 @@ Page {
                         unit: "%"
                         series: Format.nightSeries(page.vitalHistory, "efficiency")
                     }
+                }
+
+                Label {
+                    width: parent.width
+                    readonly property var minutes: page.vitalNight ? page.vitalNight.hr_low_before_wake_min : null
+                    visible: Format.isNum(minutes)
+                    text: visible ? qsTr("Smoothed heart rate reached its low %1 before waking.").arg(Format.fmtDurationMinutes(minutes)) : ""
+                    color: Chart.colors.ink2
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
                 }
 
                 Row {

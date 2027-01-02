@@ -1163,7 +1163,11 @@ pub fn event_name(tag: u8) -> &'static str {
         0x8b => "spo2_r_pi_event",
         0x82 => "scan_start",
         0x83 => "scan_end",
+        0x84 => "ambient_event",
         0x85 => "rtc_beacon",
+        0x86 => "aohr_event",
+        0x87 => "atlas_metadata",
+        0x88 => "atlas_raw_bioz_data",
         _ => "unknown",
     }
 }
@@ -1331,6 +1335,14 @@ fn read_varint(data: &[u8]) -> Option<(u64, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unvalidated_event_names() {
+        assert_eq!(event_name(0x84), "ambient_event");
+        assert_eq!(event_name(0x86), "aohr_event");
+        assert_eq!(event_name(0x87), "atlas_metadata");
+        assert_eq!(event_name(0x88), "atlas_raw_bioz_data");
+    }
 
     #[test]
     fn aohr_unvalidated_shape() {

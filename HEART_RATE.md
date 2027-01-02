@@ -12,6 +12,12 @@
 
 [Official RHR reporting](https://support.ouraring.com/hc/en-us/articles/360025588793-Resting-Heart-Rate) describes ten-minute values. That alone cannot establish the ring packet cadence. The Sailfish [Vitals baseline](backend/third_party/open_health/crates/oura-summary/src/lib.rs) uses an exponential moving average of prior available values. The [sleep score](backend/third_party/open_health/crates/oura-summary/src/sleep_score.rs) separately compares RHR with the mean and spread of at least three earlier main sleep windows of three hours or longer. Neither implementation establishes equivalence to Oura Readiness.
 
+## Overnight low timing
+
+Vitals uses dated overnight averages from `0x5d`. For sleep windows of at least three hours, it requires at least 75% of the expected five-minute samples and rejects gaps of 30 minutes or more, including either edge. A sliding median uses three consecutive readings spaced five minutes apart with 30 seconds of tolerance. The first lowest median wins, timed at the middle sample. Flat or insufficient traces show no timing. This local heuristic leaves resting heart rate unchanged and does not produce a Readiness score.
+
+The packet audit counts `0x86` samples and quality codes separately. Their interpretation remains unvalidated. Neither these packets nor `0x60` contribute to displayed heart rate.
+
 ## Raw interval validation
 
 The `0x60` payload packs six 11-bit intervals and amplitudes into fourteen bytes. The decoder test exercises all 2,048 interval patterns in each slot using a separate encoder. This proves internal consistency only. Changing the bottom three bits moves the interval by at most 7 ms. For a 1000 ms interval that is less than half a BPM. A 1000 ms interval cannot become a 500 ms interval from that uncertainty alone. Packet alignment, high bits, signal artifacts and invalid beats still need independent checks.

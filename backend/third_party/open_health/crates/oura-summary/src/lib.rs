@@ -13,6 +13,7 @@
 //! `docs/clients.md`.
 
 pub mod hourly_hr;
+mod nightly;
 pub mod research_export;
 pub mod ring_time;
 pub mod sleep_score;
@@ -30,8 +31,7 @@ use serde_json::{json, Value};
 use oura_store::storage::Store;
 use ring_time::RingClock;
 
-/// User anthropometrics — only the CVA model needs them; everything else is
-/// signal-derived. Stored in an editable `profile.json` next to the DB.
+/// User anthropometrics for age-adjusted sleep scoring and metabolic estimates.
 #[derive(Clone, Copy)]
 pub struct Demographics {
     pub sex: char, // 'M' | 'F' | 'O'
@@ -80,6 +80,7 @@ pub struct ModelInputs<'a> {
     pub db: &'a Path,
     pub tz: f64,
     pub demo: &'a Demographics,
+    pub device: Option<(&'a str, &'a str)>, // serial, MAC
     pub sleep_ranges: &'a [[i64; 3]],
     pub clock: &'a RingClock,
 }
@@ -96,6 +97,10 @@ pub struct ModelOutputs {
 /// Runs the torch models. `oura-cli` shells out to Python; the native client runs
 /// `.ptl` on-device. [`NoModelRunner`] degrades to the signal-derived panels only.
 pub trait ModelRunner {
+    /// Clients with paired settings can override the file-based defaults.
+    fn demographics(&self, _device: Option<(&str, &str)>) -> Option<Demographics> {
+        None
+    }
     fn run(&self, input: ModelInputs) -> ModelOutputs;
 }
 
@@ -501,9 +506,6 @@ fn mean(v: &[f64]) -> Option<f64> {
     (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
 }
 
-/// Nightly skin temperature (°C) via ecore's `nightly_temperature` (7-sample median
-/// → 30-sample windows → minimum of the window maxima). Falls back to the plain mean
-/// when there aren't enough valid windows, so sparse nights still report a value.
 /// Median of a sample, or `None` when empty. Used for the night's respiratory rate,
 /// where a median shrugs off the handful of windows the ring gets wrong.
 fn median_of(values: &[f64]) -> Option<f64> {
@@ -520,14 +522,19 @@ fn median_of(values: &[f64]) -> Option<f64> {
     })
 }
 
-fn nightly_skin_temp(temps_c: &[f64]) -> Option<f64> {
+// The window algorithm takes the second-highest maximum, including ties.
+fn nightly_skin_temp(temps_c: &[f64]) -> (Option<f64>, Option<&'static str>) {
+    if temps_c.is_empty() {
+        return (None, None);
+    }
     let centi: Vec<u16> = temps_c
         .iter()
         .map(|&c| (c * 100.0).round().clamp(0.0, u16::MAX as f64) as u16)
         .collect();
-    oura_analysis::ported::temperature::nightly_temperature(&centi)
-        .map(|t| t as f64 / 100.0)
-        .or_else(|| mean(temps_c))
+    match oura_analysis::ported::temperature::nightly_temperature(&centi) {
+        Some(t) => (Some(t as f64 / 100.0), Some("window")),
+        None => (mean(temps_c), Some("mean")),
+    }
 }
 
 // ── per-night signal accumulation ────────────────────────────────────────────
@@ -545,6 +552,7 @@ struct Night {
     temp_start_ds: Option<i64>,
     temp_end_ds: Option<i64>,
     spo2: Vec<f64>,
+    direct_oxygen: bool,
     motion: Vec<f64>,
     // timestamped (time_ds, value) HRV/HR samples for stage-resolved autonomics — the
     // flat `rmssd`/`hr` vecs above drop timing, which we need to map each sample to its
@@ -2087,9 +2095,11 @@ pub fn build_summary(
             .unwrap_or_else(|_| db.to_path_buf())
     });
     let db = db_abs.as_path();
-    let demo = read_profile(db);
     let _ = Store::migrate_if_writable(db);
     let store = Store::open_read_only(db).context("opening DB")?;
+    let dev = store.device_info().ok().flatten();
+    let device = dev.as_ref().map(|d| (d.0.as_str(), d.4.as_str()));
+    let demo = runner.demographics(device).unwrap_or_else(|| read_profile(db));
     let events = store.decoded_events().context("reading events")?;
     if events.is_empty() {
         return Err(anyhow!(
@@ -2122,12 +2132,6 @@ pub fn build_summary(
     // sweeps in an older epoch that happens to share a high raw ds.
     let recent_cut_unix = anchor_unix as f64 - 10.0 * 86_400.0;
     let name_of = |tag: u8| oura_protocol::events::event_name(tag);
-    // Gen3 (Horizon) rings report SpO2 as a direct percentage in `spo2_event` and
-    // never emit `spo2_r_pi_event`. Use it only when no R/PI events exist, so a
-    // ring that emits both is never counted twice.
-    let gen3_spo2 = !events
-        .iter()
-        .any(|(_, tag, _, _)| name_of(*tag) == "spo2_r_pi_event");
     for (ds, tag, jstr, cu) in &events {
         let n = name_of(*tag);
         let dated = is_dated(*ds, *cu);
@@ -2323,6 +2327,10 @@ pub fn build_summary(
         if !is_dated(*ds, *cu) {
             continue;
         }
+        // Avoid a linear search through nights and JSON decoding for unrelated packets.
+        if !matches!(*tag, 0x47 | 0x5d | 0x6a | 0x6f | 0x75 | 0x8b) {
+            continue;
+        }
         let Some(idx) = find_night(*ds, *cu, &nights) else {
             continue;
         };
@@ -2386,28 +2394,10 @@ pub fn build_summary(
                     );
                 }
             }
-            "spo2_r_pi_event" => {
-                if let Some(a) = v["r"].as_array() {
-                    let pcts: Vec<f64> = a
-                        .iter()
-                        .filter_map(|x| x.as_f64())
-                        .filter(|&x| x > 0.0)
-                        .map(spo2_pct)
-                        .collect();
-                    nights[idx].spo2_t.extend(pcts.iter().map(|&p| (*ds, p)));
-                    nights[idx].spo2.extend(pcts);
-                }
-            }
-            "spo2_event" if gen3_spo2 => {
-                if let Some(a) = v["spo2_percent"].as_array() {
-                    // 1 Hz percentages; 0 and >100 (e.g. 101) are not valid readings.
-                    let pcts: Vec<f64> = a
-                        .iter()
-                        .filter_map(|x| x.as_f64())
-                        .filter(|&x| (70.0..=100.0).contains(&x))
-                        .collect();
-                    nights[idx].spo2_t.extend(pcts.iter().map(|&p| (*ds, p)));
-                    nights[idx].spo2.extend(pcts);
+            "spo2_r_pi_event" | "spo2_event" => {
+                let direct = n == "spo2_event";
+                if let Some(values) = v[if direct { "spo2_percent" } else { "r" }].as_array() {
+                    nights[idx].oxygen(*ds, values, direct);
                 }
             }
             "motion_event" => {
@@ -2436,6 +2426,7 @@ pub fn build_summary(
         db,
         tz,
         demo: &demo,
+        device,
         sleep_ranges: &sleep_ranges,
         clock: &clock,
     });
@@ -2623,6 +2614,7 @@ pub fn build_summary(
         // Wall-clock start (unix s) of stages_full[0] when the stager reports it: NSSA
         // epochs sit on the 30 s grid floor30(bedtime start), not on start_ds.
         let stages_t0_unix = hyp.and_then(|h| h["stages_t0_unix"].as_f64());
+        let (skin_temp, temp_source) = nightly_skin_temp(&nt.temp);
         let mut night_json = json!({
             "date": date_label(start_unix, tz),
             "ymd": ymd_label(start_unix, tz),
@@ -2647,7 +2639,7 @@ pub fn build_summary(
             "in_bed_h": ((nt.end_ds - nt.start_ds) as f64 / 10.0 / 3600.0 * 10.0).round() / 10.0,
             "hrv_ms": night_hrv,
             "rhr": night_rhr,
-            "skin_temp": nightly_skin_temp(&nt.temp).map(|x| (x * 10.0).round() / 10.0),
+            "skin_temp": skin_temp.map(|x| (x * 10.0).round() / 10.0),
             "spo2_mean": mean(&nt.spo2).map(|x| x.round()),
             "deep_pct": deep_pct_val,
             "light_pct": light_pct_val,
@@ -2703,6 +2695,9 @@ pub fn build_summary(
             }) } else { Value::Null },
             "breath_rate": night_breath.map(|b| (b * 10.0).round() / 10.0),
         });
+        night_json["hr_low_before_wake_min"] = json!(nt.low_before_wake());
+        night_json["spo2_source"] = json!(nt.oxygen_source());
+        night_json["skin_temp_source"] = json!(temp_source);
         night_json["stages_5min"] = json!(stages_5min);
         night_json["stages_t0_unix"] = json!(stages_t0_unix);
         nights_json.push(night_json);
@@ -2718,7 +2713,7 @@ pub fn build_summary(
             nightly_biomarkers.push((
                 day,
                 symptoms::NightBiomarkers {
-                    skin_temp: nightly_skin_temp(&nt.temp),
+                    skin_temp: skin_temp.filter(|_| temp_source == Some("window")),
                     lowest_hr: night_rhr,
                     hrv_ms: night_hrv,
                     breath_rate: night_breath,
@@ -3000,7 +2995,6 @@ pub fn build_summary(
         }
     }
 
-    let dev = store.device_info().ok().flatten();
     let last_sync = dev.as_ref().map(|d| d.6).filter(|&t| t > 0);
     let synced_unix = last_sync.map(|t| t as f64);
 

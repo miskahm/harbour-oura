@@ -1246,6 +1246,7 @@
       "end": "07:00",
       "end_ds": 8821000,
       "end_unix": 1798088400,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 51.0,
       "in_bed_h": 8.0,
       "light_pct": 60.0,
@@ -2617,6 +2618,7 @@
         ]
       },
       "skin_temp": 35.2,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -2708,6 +2710,7 @@
         "score": 90.0
       },
       "spo2_mean": 96.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -3921,6 +3924,7 @@
       "end": "07:00",
       "end_ds": 7957000,
       "end_unix": 1798002000,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 67.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -5292,6 +5296,7 @@
         ]
       },
       "skin_temp": 35.0,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -5383,6 +5388,7 @@
         "score": 97.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -6596,6 +6602,7 @@
       "end": "07:00",
       "end_ds": 7093000,
       "end_unix": 1797915600,
+      "hr_low_before_wake_min": 265,
       "hrv_ms": 63.0,
       "in_bed_h": 8.0,
       "light_pct": 59.9,
@@ -7967,6 +7974,7 @@
         ]
       },
       "skin_temp": 35.0,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -8058,6 +8066,7 @@
         "score": 94.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -9271,6 +9280,7 @@
       "end": "07:00",
       "end_ds": 6229000,
       "end_unix": 1797829200,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 66.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -10642,6 +10652,7 @@
         ]
       },
       "skin_temp": 34.9,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -10733,6 +10744,7 @@
         "score": 95.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -11946,6 +11958,7 @@
       "end": "07:00",
       "end_ds": 5365000,
       "end_unix": 1797742800,
+      "hr_low_before_wake_min": 265,
       "hrv_ms": 62.0,
       "in_bed_h": 8.0,
       "light_pct": 59.8,
@@ -13317,6 +13330,7 @@
         ]
       },
       "skin_temp": 34.9,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -13408,6 +13422,7 @@
         "score": 96.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -14621,6 +14636,7 @@
       "end": "07:00",
       "end_ds": 4501000,
       "end_unix": 1797656400,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 66.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -15992,6 +16008,7 @@
         ]
       },
       "skin_temp": 34.9,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -16083,6 +16100,7 @@
         "score": 97.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -17296,6 +17314,7 @@
       "end": "07:00",
       "end_ds": 3637000,
       "end_unix": 1797570000,
+      "hr_low_before_wake_min": 265,
       "hrv_ms": 62.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -18667,6 +18686,7 @@
         ]
       },
       "skin_temp": 34.9,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -18758,6 +18778,7 @@
         "score": 98.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -19971,6 +19992,7 @@
       "end": "07:00",
       "end_ds": 2773000,
       "end_unix": 1797483600,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 66.0,
       "in_bed_h": 8.0,
       "light_pct": 60.4,
@@ -21342,6 +21364,7 @@
         ]
       },
       "skin_temp": 35.0,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -21421,6 +21444,7 @@
         "score": 99.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -22634,6 +22658,7 @@
       "end": "07:00",
       "end_ds": 1909000,
       "end_unix": 1797397200,
+      "hr_low_before_wake_min": 265,
       "hrv_ms": 62.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -24005,6 +24030,7 @@
         ]
       },
       "skin_temp": 35.0,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -24084,6 +24110,7 @@
         "score": 99.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,
@@ -25297,6 +25324,7 @@
       "end": "07:00",
       "end_ds": 1045000,
       "end_unix": 1797310800,
+      "hr_low_before_wake_min": 300,
       "hrv_ms": 58.0,
       "in_bed_h": 8.0,
       "light_pct": 60.3,
@@ -26668,6 +26696,7 @@
         ]
       },
       "skin_temp": 34.9,
+      "skin_temp_source": "window",
       "sleep_score": {
         "basis": "published norms (NSF 2015/2017, Boulos 2019)",
         "components": [
@@ -26747,6 +26776,7 @@
         "score": 99.0
       },
       "spo2_mean": 97.0,
+      "spo2_source": "firmware",
       "stages": [
         4,
         1,

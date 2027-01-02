@@ -8,6 +8,13 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in [0.8.1](https://github.com/miskahm/harbour-oura/releases/tag/v0.8.1)
+
+- **Optional personalization.** In **Settings → Heart profile**, enter weight and enable **Personalize sleep and activity** to recalculate sleep scores and energy estimates with your profile. Existing profiles stay opted out until you enable it.
+- **Nightly vitals.** Each night uses valid oxygen percentages from the ring when available. Ratio-based values are marked estimated. A sparse temperature mean is labeled separately and excluded from the symptom baseline.
+- **Heart rate timing.** Vitals shows how long before waking your smoothed overnight heart rate first reached its low when enough samples exist. See [coverage and timing](HEART_RATE.md#overnight-low-timing).
+- **Faster summary processing.** The helper skips unrelated packets before searching sleep windows. The [packet audit](tools/hr_audit.py) reports always-on HR quality counts separately.
+
 ## What's in 0.8.0
 
 - **[Cardiovascular age](#cardiovascular-age).** Track qualifying nights under **My Health**. Add a private heart profile in Settings. Experimental estimates require a separate local runtime and at least 14 qualifying nights in the last 30 days.
@@ -106,6 +113,18 @@ Open **Settings → Ring features** and tap **Read from ring** with a paired, id
 
 Check the rows marked **Pending**. **Discard changes** leaves the ring untouched. **Apply changes** authenticates, checks the current modes and writes only the requested differences. The app reads each changed mode back before continuing. A failed operation can leave earlier changes in place. Read the ring again before retrying. Enabling more sensors can reduce battery life. Firmware support and the availability of recorded data vary.
 
+## Personalize sleep and activity
+
+In **Settings → Heart profile**, enter your weight in kilograms, turn on **Personalize sleep and activity** and tap **Save profile**. Your age adjusts sleep scoring. Age, sex and weight affect energy and fitness estimates. Saving recalculates past summaries too, so historical values can change even when the underlying recordings stay the same.
+
+This switch starts off, including after an upgrade. Turn it off and save to return to the default estimates while keeping your cardiovascular profile. Removing weight also disables personalization. The helper checks the paired ring and omits the profile fields from its summary output. Demo mode uses synthetic data.
+
+## Reading nightly vitals
+
+- **Blood O₂** shows *ring reading* when a night contains valid firmware percentages. Otherwise, *estimated* means the app converted optical ratios using a Gen4 calibration curve. Its accuracy on other hardware remains unverified. Missing readings stay blank.
+- **Skin temp** shows *sparse mean* when there are too few usable windows for the standard calculation. The app excludes that fallback from the symptom baseline.
+- **Heart rate** shows the time from the first smoothed overnight low to waking. Short, flat or incomplete recordings can leave this line hidden. [Timing rules](HEART_RATE.md#overnight-low-timing) explain how this differs from resting heart rate.
+
 ## Cardiovascular age
 
 1. Enable **Settings → Ring features → PPG sampler** on a supported ring. Apply the change and check the readback.
@@ -182,7 +201,7 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 
 Run `node tests/trends.cjs` to test the calendar calculations and `tests/smoke.sh` to exercise the helper and demo fixtures.
 
-After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session, private mount namespaces, Python 3, dbus-python, GLib and dbus-run-session. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to the UI command to overlay its executable and QML temporarily. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks. Run `tests/forget.sh` with Qt 5 DBus, dbus-run-session, dbus-python and GLib to exercise bond removal against a temporary simulated BlueZ service.
+After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session, private mount namespaces, Python 3, dbus-python, GLib and dbus-run-session. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to either phone command to test the candidate without replacing the installed app. The UI command also overlays the candidate QML. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks. Run `tests/forget.sh` with Qt 5 DBus, dbus-run-session, dbus-python and GLib to exercise bond removal against a temporary simulated BlueZ service.
 
 The phone harness first runs `qa/qa-forget.qml` with a synthetic pairing. A private bus replaces the system bus for that process. The test cancels Forget ring, simulates a permission denial, retries removal and checks that guided setup opens. It then cancels recovery and verifies the key and saved settings on disk. A successful run prints `QA FORGET_PERSISTENCE_OK` before the dashboard checks. The host test also covers stale pairing recovery, adapter changes, missing bonds and ambiguous devices.
 
@@ -231,7 +250,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.8.0-2.aarch64.rpm
+rpm_file=harbour-oura-0.8.1-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

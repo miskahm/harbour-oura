@@ -15,7 +15,8 @@ Page {
         if (!editable || (!remove && !valid)) return
         if (oura.saveCvaProfile(remove ? {} : {
             sex: sex.currentIndex === 1 ? "F" : "M", age: Number(age.text),
-            heightCm: Number(heightCm.text), ringSize: Number(ring.text), weightKg: kg
+            heightCm: Number(heightCm.text), ringSize: Number(ring.text), weightKg: kg,
+            useForEstimates: kg > 0 && estimates.checked
         })) pageStack.pop()
     }
     PageTitleBar {
@@ -90,6 +91,15 @@ Page {
                 text: page.profile.weightKg ? String(page.profile.weightKg) : ""
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 validator: RegExpValidator { regExp: /([0-9]{1,3}([.,][0-9])?)?/ }
+            }
+            TextSwitch {
+                id: estimates
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                enabled: page.editable && page.kg > 0
+                checked: page.profile.useForEstimates === true
+                text: qsTr("Personalize sleep and activity")
+                description: qsTr("Enter weight to use your profile for sleep scores and calorie estimates, including past nights. Otherwise these use default values.")
             }
             Label {
                 x: Theme.horizontalPageMargin

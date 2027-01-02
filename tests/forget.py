@@ -110,7 +110,9 @@ if sys.argv[1] == "--phone":
     assert pair_calls == [ring] and not test_key.exists()
     print("QA SYSTEM_PAIR_DENIED_OK")
     settings = data / "settings.json"
-    settings.write_text(json.dumps(dict(ringName="QA isolated ring", setupDone=True, ringBattery=100, batteryTime=1000, lastSync=1000,
+    settings.write_text(json.dumps(dict(cvaProfile=dict(age=42, sex="F", heightCm=162, weightKg=63.5,
+                                                        ringSize=8, useForEstimates=True),
+                                        ringName="QA isolated ring", setupDone=True, ringBattery=100, batteryTime=1000, lastSync=1000,
                                         ringAddress="hci0/dev_00_00_00_00_00_01")))
     key = data / "oura.key"
     key.write_text("0" * 32)
@@ -129,6 +131,7 @@ if sys.argv[1] == "--phone":
                for marker in ["CANCEL", "DENIED", "FORGOT", "RECOVERY_CANCEL"])
     assert calls == [ring, ring] and not key.exists()
     saved = json.loads(settings.read_text())
+    assert "cvaProfile" not in saved
     assert not saved["setupDone"] and not saved["ringAddress"] and not saved["ringName"]
     assert "ringBattery" not in saved and "batteryTime" not in saved and "lastSync" not in saved
     print("QA FORGET_PERSISTENCE_OK")

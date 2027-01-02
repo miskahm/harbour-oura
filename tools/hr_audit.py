@@ -22,23 +22,33 @@ def unpack(tag, body):
 def recording_evidence(db):
     # These are observations across the database, independent of current modes.
     fields = {0x6f: 'spo2_percent', 0x8b: 'r', 0x73: 'peaks', 0x74: 'intensity',
-              0x81: 'ppg_samples', 0x7e: 'fields', 0x7f: 'fields'}
+              0x86: 'bpm', 0x81: 'ppg_samples', 0x7e: 'fields', 0x7f: 'fields'}
     result = {hex(tag): {'packets': 0, 'decoded': 0} for tag in fields}
+    quality = collections.Counter()
+    placeholders = ','.join('?' for _ in fields)
     halves = {0x7e: set(), 0x7f: set()}
     for tag, serial, stamp, size, payload in db.execute(
             'SELECT tag,serial,ring_timestamp,length(body),decoded_json FROM events '
-            'WHERE tag IN (?,?,?,?,?,?,?)', tuple(fields)):
+            f'WHERE tag IN ({placeholders})', tuple(fields)):
         stats = result[hex(tag)]
         stats['packets'] += 1
         data = json.loads(payload or 'null')
         samples = data.get(fields[tag]) if isinstance(data, dict) else None
         if not isinstance(samples, list) or not samples:
             continue
+        if tag == 0x86:
+            codes = data.get('quality')
+            if (not isinstance(codes, list) or len(codes) != len(samples)
+                    or size != 3 + 2 * len(samples)
+                    or not all(type(v) is int and 0 <= v <= 255 for v in samples + codes)):
+                continue
+            quality.update(codes)
         if tag in halves:
             if size != 14 or len(samples) != (14 if tag == 0x7e else 13):
                 continue
             halves[tag].add((serial, stamp))
         stats['decoded'] += 1
+    result['0x86'].update(unvalidated_samples=sum(quality.values()), quality_counts=dict(quality))
     result['gait_pairs'] = sum((serial, (stamp + 1) & 0xffffffff) in halves[0x7f]
                                for serial, stamp in halves[0x7e])
     return result

@@ -454,7 +454,14 @@ async fn sync(
 // ── offline summary / hourly HR ─────────────────────────────────────────────
 
 fn summary(db: &Path, tz_offset: f64) -> Result<Value, HelperError> {
-    oura_summary::build_summary(db, tz_offset, &crate::cardio::Runner)
+    oura_summary::build_summary(db, tz_offset, &crate::cardio::Runner::load(db))
+        .map(|mut summary| {
+            // Personal fields stay in private settings, outside the dashboard cache.
+            if let Some(obj) = summary.as_object_mut() {
+                obj.remove("profile");
+            }
+            summary
+        })
         .map_err(|e| HelperError::new(Code::SummaryFailed, chain_message(&e)))
 }
 

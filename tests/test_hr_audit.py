@@ -26,6 +26,15 @@ class RecordingEvidence(unittest.TestCase):
         self.packet(0x7f, second, stamp=2)
         self.assertEqual(audit(self.db)['gait_pairs'], 1)
 
+    def test_always_on_quality_is_diagnostic_only(self):
+        data = {'bpm': [53, 55, 0], 'quality': [1, 1, 255]}
+        self.packet(0x86, data, bytes(9))
+        self.packet(0x86, data, bytes(8))
+        self.packet(0x86, dict(data, quality=[1]), bytes(9))
+        self.assertEqual(audit(self.db)['0x86'], {
+            'packets': 3, 'decoded': 1, 'unvalidated_samples': 3,
+            'quality_counts': {1: 2, 255: 1}})
+
     def test_sensor_payloads(self):
         self.packet(0x80, {'ibi_ms': [1000], 'quality': [1], 'hr_bpm': [60]}, bytes([125, 8]))
         self.packet(0x5d, {'hr_bpm': [54], 'rmssd_ms': [35]}, bytes([54, 35]))
