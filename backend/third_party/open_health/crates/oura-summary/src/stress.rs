@@ -1,5 +1,7 @@
 //! Experimental summaries from dated, low-motion green LED pulse intervals.
 //! Keep raw intervals private and never take a difference across packet boundaries.
+mod cumulative;
+
 use super::{median_of, offset_seconds, ymd_label};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const DAY: i64 = 86400;
 const SLOT: i64 = 900;
 const SLOTS: i64 = DAY / SLOT;
-const LOOKBACK: i64 = 56;
+// Oldest displayed day + previous Sunday + monthly window + baseline.
+const LOOKBACK: i64 = 14 + 6 + 31 + 21;
 
 #[derive(Default)]
 struct Window {
@@ -131,6 +134,7 @@ impl History {
         let mut days = Vec::new();
         let mut complete = Vec::new();
         let mut pairs = Vec::new();
+        let mut weekly = cumulative::Weekly::default();
         for day in last - LOOKBACK + 1..=last {
             // Compute before looking at the following night. A displayed date
             // must never borrow tomorrow's recovery or future calibration days.
@@ -188,6 +192,7 @@ impl History {
                                 let count = quiet.len() as f64;
                                 let load = (states[3] as f64 + 0.5 * states[2] as f64) / count;
                                 let rest = (states[0] as f64 + 0.5 * states[1] as f64) / count;
+                                weekly.record(day + 1, load * 100., &n["readiness"]["parts"]);
                                 pairs.push((
                                     day,
                                     load * 100.,
@@ -201,7 +206,7 @@ impl History {
             }
             if day > last - 14 && (day == last || !quiet.is_empty() || pulse.len() >= 2) {
                 days.push(
-                    json!({"resilience":resilience,"date":date(day),"baseline_days":prior.len(),"wake":wake.is_some(),
+                    json!({"resilience":resilience,"cumulative":weekly.report(day),"date":date(day),"baseline_days":prior.len(),"wake":wake.is_some(),
                     "quiet_pulse":super::quiet::range(&pulse, (prior.len() >= 5).then(|| centers(&prior).0)),
                     "windows":quiet.len(),"eligible":eligible,"states":states,"timeline":timeline}),
                 );
@@ -331,6 +336,30 @@ mod tests {
         assert_eq!(r["days"][0]["eligible"], false);
         assert_eq!(r["days"][0]["timeline"][44], 1);
         assert!(r["days"][0]["timeline"][32].is_null());
+    }
+
+    #[test]
+    fn weekly_estimates_require_classified_days_and_following_nights() {
+        let (h, mut n) = fixture(31);
+        for night in &mut n {
+            night["readiness"]["parts"] = json!({"rhr":80,"hrv":90,"awake":70,"fragmentation":80});
+        }
+        let r = h.report(&n, &BTreeSet::new(), true);
+        let current = &r["days"][0]["cumulative"];
+        // Five calibration days, then 25 classified days and their nights.
+        assert_eq!(current["pairs"], 25);
+        assert_eq!(current["level"], 0);
+        let previous = &r["days"][1]["cumulative"];
+        assert_eq!(previous["pairs"], 18);
+        assert!(previous["level"].is_null());
+        let (h, _) = fixture(31);
+        for night in &mut n[26..] {
+            night["readiness"]["parts"]["hrv"] = Value::Null;
+        }
+        let partial = h.report(&n, &BTreeSet::new(), true);
+        assert_eq!(partial["days"][1]["cumulative"], *previous);
+        assert_eq!(partial["days"][0]["cumulative"]["pairs"], 20);
+        assert!(partial["days"][0]["cumulative"]["level"].is_null());
     }
 
     #[test]

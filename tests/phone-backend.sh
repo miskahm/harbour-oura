@@ -43,6 +43,8 @@ if sys.argv[2]:
         if "training" in summary:
             assert summary["training"]["weeks"][0]["points"] == 500
             assert summary["training"]["points"] == 100
+        if "cumulative" in days[0]:
+            assert days[0]["cumulative"] == {"through":"2026-12-20","pairs":0,"temperature_pairs":0}
         pulse = days[0]["quiet_pulse"]
         assert (pulse["low"]["bpm"], pulse["high"]["bpm"], pulse["baseline"]) == (59, 79, 67)
         assert days[0]["states"] == [1, 1, 1, 1] and days[0]["timeline"].count(None) == 92

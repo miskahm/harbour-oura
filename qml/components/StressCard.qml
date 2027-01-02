@@ -149,12 +149,63 @@ Card {
         wrapMode: Text.Wrap
         font.pixelSize: Theme.fontSizeMedium
     }
+    StressFactors {
+        rows: card.expanded && card.mature ? [
+            {name:qsTr("Stress load"), value:card.resilience.load},
+            {name:qsTr("Daytime recovery"), value:card.resilience.rest, recovery:true},
+            {name:qsTr("Night recovery"), value:card.resilience.night, recovery:true}
+        ] : []
+    }
     Label {
         width: parent.width
         visible: card.expanded
-        text: card.mature ? qsTr("Stress load %1 · Daytime recovery %2 · Night recovery %3").arg(card.resilience.load || 0)
-                                .arg(card.resilience.rest || 0).arg(card.resilience.night || 0)
+        text: card.mature ? qsTr("Lower load and higher recovery raise Resilience. Night recovery counts twice as much as daytime recovery.")
               : qsTr("Each pair needs a qualifying day followed by sleep. Resilience needs ten pairs in 35 days and five with stress and recovery scores in 14 days.")
+        color: Chart.colors.ink2
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.Wrap
+    }
+
+    readonly property var week: day.cumulative || ({})
+    readonly property bool rated: Format.isNum(week.level)
+    SectionTitle {
+        visible: !!card.week.through
+        text: qsTr("Cumulative stress")
+    }
+    Label {
+        width: parent.width
+        visible: !!card.week.through
+        text: (card.rated ? [qsTr("Low"), qsTr("Moderate"), qsTr("High")][card.week.level]
+                          : qsTr("Calibrating")) + " · " + qsTr("Through %1").arg(card.week.through || "")
+        color: Chart.colors.ink
+        font.pixelSize: Theme.fontSizeMedium
+        wrapMode: Text.Wrap
+    }
+    Label {
+        width: parent.width
+        visible: !!card.week.through
+        text: card.rated ? qsTr("%1 paired days in 31").arg(card.week.pairs)
+              : qsTr("%1 of 21 scored pairs needed in 31 days").arg(card.week.pairs || 0)
+        color: Chart.colors.ink2
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.Wrap
+    }
+    StressFactors {
+        rows: !card.expanded || !card.rated ? [] : [
+            {name:qsTr("Daytime load"), value:card.week.load},
+            {name:qsTr("Heart strain"), value:card.week.heart},
+            {name:qsTr("Sleep disruption"), value:card.week.sleep}
+        ].concat(Format.isNum(card.week.temperature)
+                 ? [{name:qsTr("Temperature change"), value:card.week.temperature}] : [])
+    }
+    Label {
+        width: parent.width
+        visible: card.expanded && !!card.week.through
+        text: qsTr("Weekly on Sunday. Each day needs a stress baseline followed by sleep with resting pulse, HRV and sleep continuity scores.")
+              + " " + (card.rated ? qsTr("Longer bars mean greater strain.")
+                                    : qsTr("Allow at least 35 nights for the baselines and 21 pairs."))
+              + (card.rated && !Format.isNum(card.week.temperature)
+                 ? " " + qsTr("Temperature excluded · %1 of 21 paired readings.").arg(card.week.temperature_pairs || 0) : "")
         color: Chart.colors.ink2
         font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.Wrap

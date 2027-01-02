@@ -329,6 +329,9 @@ Page {
                     if (!stress.visible || !stress.ready || stress.mature || stress.timeline[40] !== 0 ||
                             textLog.join(" ").indexOf("10:00 · Restored") < 0)
                         log("STRESS_ERROR timeline or calibration")
+                    if (stress.week !== undefined && (stress.rated || stress.week.pairs !== 0 ||
+                            !stress.week.through || textLog.join(" ").indexOf("Cumulative stress") < 0))
+                        log("STRESS_ERROR weekly calibration")
                     stress.position = 5
                 }
                 if (readiness.night.wake_ymd !== p.nights[1].wake_ymd ||

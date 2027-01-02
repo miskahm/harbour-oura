@@ -37,3 +37,24 @@ Each scored day carries equal weight. Stress load is the percentage of Stressed 
 ## Verification
 
 Run the workspace tests and `tests/smoke.sh`. With a Jolla connected, pass the candidate RPM to `tests/phone-backend.sh` and `tests/phone-ui.sh`. The ten-night demo includes four states on the latest day and nine completed pairs. It intentionally shows Resilience calibration. Rust tests exercise the tenth pair, earlier-day isolation, expiration, sleep and workout exclusions, quality breaks, sparse motion and duplicate timestamps.
+
+## Weekly cumulative stress
+
+Open **Today → Daytime stress → Details and history** to see a weekly estimate alongside the daily Resilience breakdown. The bars use a 0–100 scale. For Resilience, longer green bars indicate more recovery and a longer amber bar indicates more load. For cumulative stress, all bars show strain. **Earlier** and **Later** use the week corresponding to the selected date.
+
+[Oura's Cumulative Stress guide](https://support.ouraring.com/hc/en-us/articles/45979919957395-Cumulative-Stress) and [Resilience guide](https://support.ouraring.com/hc/en-us/articles/25358829055251-Resilience), both dated October 14, 2026, describe Gen3 or later with an active membership on Android or iOS. Oura requires Daytime Stress calibration, at least 21 paired days and nights in 31 days, and updates Cumulative Stress at the end of the week. It describes five dynamically weighted contributors, including sleep micromotions and activity impact. Sailfish has no validated micromotion or activity-impact equivalent and uses its own calculation. These estimates have no demonstrated agreement with Oura's levels. Changes in medication, pregnancy or cardiovascular conditions can affect the measurements.
+
+The [local calculation](backend/third_party/open_health/crates/oura-summary/src/stress/cumulative.rs) ends on the most recent Sunday on or before the selected date. It counts wake dates in the 31 calendar days through that Sunday. An eligible pair requires a qualifying, classified day followed by sleep with all four [Readiness components](READINESS.md) for resting HR, HRV balance, time awake and fragmentation. HRV balance and fragmentation need 14 prior nights. With consistent wear it therefore takes at least 35 nights to reach 21 scored pairs, and the next Sunday may be later. Missing dates do not extend the window. Syncing late data can revise a previous week.
+
+The card displays progress until 21 pairs qualify. Each contributor is averaged across the available pairs with equal weight per pair.
+
+| Contributor | Local strain points |
+| --- | --- |
+| Daytime load | Same daily load as Resilience |
+| Heart strain | 100 minus the mean of resting HR and HRV balance scores |
+| Sleep disruption | 100 minus the mean of time awake and fragmentation scores |
+| Temperature change | 100 minus the temperature score, included only with 21 or more measured pairs |
+
+The rounded mean of available contributors determines the weekly band. Low is below 25, Moderate is 25–49 and High begins at 50. These thresholds are experimental. A missing temperature contributor carries no weight. If comparing weeks, check whether temperature was included in both.
+
+The ten-night demo should show zero eligible weekly pairs. The Rust stress tests cover the 21-pair threshold, duplicate wake dates, missing inputs, expiration, and Sunday boundaries. The host smoke test checks that older dates keep their own weekly cutoff after another sync.

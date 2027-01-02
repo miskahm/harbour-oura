@@ -8,6 +8,11 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.14.0
+
+- **Weekly cumulative stress.** Open Daytime stress details for the week ending Sunday. An estimate requires 21 qualifying day and night pairs in 31 days. With the earlier baselines this takes at least 35 nights.
+- **Resilience.** Contributor bars show daytime load, daytime recovery and overnight recovery. See [eligibility and the local calculations](STRESS.md#weekly-cumulative-stress).
+
 ## What's in 0.13.0
 
 - **Training load.** Review moderate and vigorous minutes, compare four weeks and see how a complete week compares with your earlier activity. Missing coverage remains visible.
@@ -281,7 +286,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.13.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.14.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```

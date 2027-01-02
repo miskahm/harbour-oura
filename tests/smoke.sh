@@ -190,6 +190,13 @@ with sqlite3.connect(root / "oura.db") as db:
             VALUES(?,?,?,?,?,?,?)""", (serial,tag,name,stamp+864000,body,payload,captured+86400))
 updated = recalculate()["stress"]["days"]
 assert updated[1] == days[0]
+# Each recorded day looks back to its own Sunday. Ten demo nights cannot
+# support the long-term HRV and sleep-fragmentation baselines yet.
+from datetime import date, timedelta
+for day in updated:
+    dt = date.fromisoformat(day["date"])
+    sunday = dt - timedelta(days=(dt.weekday()+1) % 7)
+    assert day["cumulative"] == {"through":str(sunday),"pairs":0,"temperature_pairs":0}
 r = updated[0]["resilience"]
 assert (r["complete"], r["recent"]) == (10, 5)
 assert 0 <= r["level"] <= 4 and all(0 <= r[k] <= 100 for k in ("load","rest","night"))
@@ -200,6 +207,7 @@ sparse = recalculate()["stress"]["days"][0]
 assert sparse["quiet_pulse"] is None
 assert sparse["windows"] == 0 and not any(sparse["states"])
 assert "level" not in sparse["resilience"]
+assert "level" not in sparse["cumulative"]
 with sqlite3.connect(root / "oura.db") as db:
     db.execute("UPDATE events SET serial='SECOND' WHERE tag=128")
 assert recalculate()["stress"] == {"status":"history"}
