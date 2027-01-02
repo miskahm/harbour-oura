@@ -53,6 +53,8 @@ if sys.argv[2]:
         print("Stress calibration and missing coverage passed")
     if "workouts" in hourly:
         recording = hourly["workouts"][0]
+        if "route_motion" in summary:
+            assert any(n >= 30 and rate == 150 for _, n, rate in summary["route_motion"])
         if "workout_energy" in summary:
             assert summary["workout_energy"][str(recording["start_unix"])]["covered_s"] == 600
         assert recording["covered_s"] == 580 and recording["elapsed_s"] == 600

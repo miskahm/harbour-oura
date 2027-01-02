@@ -78,6 +78,9 @@ for demo in true false; do
             grep -q 'QA WORKOUT_OK' "$log"
         fi
     fi
+    if [ -f "$PWD/qml/components/RouteMotion.js" ]; then
+        grep -q 'QA ROUTE_OK' "$log"
+    fi
     grep -q "QA FORGET_WARNING_OK" "$log"
     for page in MenuPage.qml TrendsPage.qml TagsPage.qml HistoryPage.qml RingPage.qml SettingsPage.qml HeartProfilePage.qml FeaturesPage.qml SyncPage.qml; do
         grep -Fq "QA PAGE $page inspected=" "$log"

@@ -132,7 +132,11 @@ assert summary["workout_energy"][str(w["start_unix"])]["covered_s"] == 600
 assert "profile" not in summary
 assert n["spo2_source"] == "firmware" and n["skin_temp_source"] == "window"
 assert any(n["hr_low_before_wake_min"] is not None for n in summary["nights"])
-print("ok   summary/hourly shape")
+# December 24 synthetic run, 17:30 UTC+02. The private match uses UTC.
+start = (1797206400 + 10 * 86400) // 60 + 15 * 60 + 30
+assert any(a <= start and a + n >= start + 30 and rate == 150
+           for a, n, rate in summary["route_motion"])
+print("ok   summary/hourly shape and matched route minutes")
 
 import sqlite3, subprocess
 from pathlib import Path
@@ -206,7 +210,9 @@ assert 0 <= r["level"] <= 4 and all(0 <= r[k] <= 100 for k in ("load","rest","ni
 print("ok   tenth pair unlocks resilience without changing earlier dates")
 with sqlite3.connect(root / "oura.db") as db:
     db.execute("DELETE FROM events WHERE tag=80")
-sparse = recalculate()["stress"]["days"][0]
+depleted = recalculate()
+assert depleted["route_motion"] == []
+sparse = depleted["stress"]["days"][0]
 assert sparse["quiet_pulse"] is None
 assert sparse["windows"] == 0 and not any(sparse["states"])
 assert "level" not in sparse["resilience"]

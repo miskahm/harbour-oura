@@ -29,6 +29,7 @@ node tests/features.cjs
 node tests/trends.cjs
 node tests/workout.cjs
 node tests/stress-periods.cjs
+node tests/route-motion.cjs
 tests/smoke.sh
 ```
 

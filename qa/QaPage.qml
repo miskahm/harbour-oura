@@ -549,6 +549,16 @@ Page {
             }
             pageRef = p;
             if (checkFeatures(p)) return;
+            if (currentName === "SyncPage.qml" && typeof p.matchWorkout === "function") {
+                if (oura.demoMode && p.motion) log("ROUTE_ERROR matched demo to real routes")
+                var row = {sport:"Run",date:"2026-12-24",time:"17:30",ms:600000,meters:2000}
+                var minute = Math.floor(new Date(2026,11,24,17,30).getTime() / 60000)
+                if (!oura.demoMode) p.motion = [[minute,10,150]]
+                p.snapshot = {status:"QA", rows:[row]}
+                var match = p.matchWorkout(row)
+                if (oura.demoMode ? !!match : (!match || match.cadence !== 150 || match.seen !== 9)) log("ROUTE_ERROR cadence")
+                else log("ROUTE_OK")
+            }
             log("PAGE_TOP " + currentName + " y=" + p.mapToItem(null, 0, 0).y);
             waits = 0;
             if (currentName === "OverviewPage.qml" && oura.demoMode) {

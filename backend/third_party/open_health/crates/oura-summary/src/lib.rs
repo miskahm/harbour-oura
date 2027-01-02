@@ -15,6 +15,7 @@
 pub mod hourly_hr;
 mod nightly;
 mod movement;
+mod route_motion;
 mod workout;
 mod stress;
 mod quiet;
@@ -3182,6 +3183,7 @@ pub fn build_summary(
         "activity": activity,
         "activity_suggestions": suggestions,
         "workout_energy": workout_energy,
+        "route_motion": route_motion::runs(&movement.0, history_stats.latest_unix, single_ring),
         "stress": stress,
         "training": training,
         "activity_profile": activity_profile,

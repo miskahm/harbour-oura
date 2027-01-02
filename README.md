@@ -8,6 +8,14 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.16.0
+
+- **Routes.** Review GPS pace or cycling speed alongside movement coverage from the ring. Walks, hikes and runs can show an estimated cadence when the data is complete and consistent with GPS speed.
+- **Privacy.** Matching happens on your phone. The apps exchange summaries only. GPS tracks and the minute-by-minute movement history stay private. See [matching rules and limits](ROUTES.md).
+
+<details>
+<summary>Earlier releases</summary>
+
 ## What's in 0.15.0
 
 - **Detected movement.** Two short bouts can now qualify together across one lighter minute. Overlapping ring packets count once.
@@ -76,6 +84,8 @@ See [Readiness and activity detection](READINESS.md) for formulas, baseline requ
 - **Check your pulse from the cover.** Tap the star (heart in 0.7.1) on a paired, idle cover for a 30-second reading. The app requests restoration of your previous daytime recording mode afterward.
 - **Record workout heart rate.** Routes 0.5.1 can start and stop a live Bluetooth session with your workout. Oura saves valid samples in the hourly chart. Keep your phone nearby.
 - **Load history with less memory.** The hourly chart skips unrelated event payloads. See the [review and benchmark](REVIEW.md).
+
+</details>
 
 ## Screenshots
 
@@ -223,7 +233,7 @@ Oura stores valid workout readings privately and includes them in the hourly cha
 
 For the separate summary exchange, allow Documents access in both apps. This feature works with Oura 0.3.0 or later.
 
-1. In Routes, choose **Oura → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
+1. In Routes, choose **Oura → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration, distance and pace or speed. The app can [match recent ring movement](ROUTES.md) and estimate cadence for walks, hikes and runs. Workouts stay separate from ring totals.
 2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura** to see available steps, active calories and sleep scores. Demo data cannot be shared.
 
 Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `workouts-v1.json`. Sharing replaces `oura-v1.json`, and **Remove my file** deletes that ring snapshot. Other apps with Documents permission can read these files. The exchange excludes raw GPS coordinates, ring keys and raw events. Share again after changes.
@@ -241,7 +251,7 @@ Both apps read manual snapshots in `Documents/Routes/`. **Refresh** reloads `wor
 
 ### Dashboard and optional model checks
 
-Run `node tests/trends.cjs` to test the calendar calculations and `tests/smoke.sh` to exercise the helper and demo fixtures.
+Run `node tests/route-motion.cjs` for GPS matching, `node tests/stress-periods.cjs` for stress intervals, `node tests/trends.cjs` for calendar calculations and `tests/smoke.sh` to exercise the helper and demo fixtures.
 
 After installing the RPM, run `tests/phone-backend.sh root@phone` and `tests/phone-ui.sh root@phone` with the SSH alias for your Sailfish device. Both use temporary data. The UI test requires a running Wayland session, private mount namespaces, Python 3, dbus-python, GLib and dbus-run-session. It overlays the QA entry point for the test process and checks both demo and empty states, simulated swipes and taps, vertical scrolling, chart scrubbing, dated Vitals, both chart periods, history, settings, ring, Routes and cover navigation. It also checks the menu, metric picker, older periods, tag editing, file permissions and preferences across restart. It does not pair or sync a ring. Append a candidate RPM path to either phone command to test the candidate without replacing the installed app. The UI command also overlays the candidate QML. Run `tests/exchange.sh` on a Qt 5 development host for Routes privacy checks. Run `tests/forget.sh` with Qt 5 DBus, dbus-run-session, dbus-python and GLib to exercise bond removal against a temporary simulated BlueZ service.
 
@@ -292,7 +302,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.15.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.16.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
