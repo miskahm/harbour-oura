@@ -20,7 +20,7 @@
 
 ## Verification
 
-Run the checks relevant to the change from the project root.
+Run the checks relevant to the change from the project root. For new features, update the synthetic fixtures and relevant host and phone checks in the same change. Require expected outputs by release version so missing data cannot silently skip a test.
 
 ```sh
 (cd backend && cargo test --workspace --locked)

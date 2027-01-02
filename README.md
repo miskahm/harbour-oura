@@ -317,6 +317,8 @@ The authenticated `features` command is read-only unless supplied with `--change
 
 ## QA harness & Sailfish gotchas
 
+The phone checks select required features by installed RPM version or by the candidate's standard filename. A renamed candidate uses the current spec version. Keep the original filename when testing older builds. The checks cover the additions from 0.9 through 0.16, including quiet pulse, weekly trends, training coverage, contributor bars, cycling and swimming corrections, and Routes matching with gaps. The ten-night demo exercises calibration. The UI harness also injects a temporary mature stress report to test the contributor display. The smoke test compares deterministic demo sections with newly generated synthetic data.
+
 Run `node tests/features.cjs` for switch dependencies, `tests/forget.sh` for controller behavior on a private bus and `cargo test --locked --workspace` in `backend/` for the BLE protocol, readback and history tests.
 
 Run `tests/phone-screenshots.sh root@phone` to capture the installed UI in an isolated demo session. It supplies synthetic tags and workouts, renders only the app pages and writes PNGs to a temporary host folder. Inspect the results before replacing the images in `screenshots/`.

@@ -223,15 +223,21 @@ assert recalculate()["stress"] == {"status":"history"}
 print("ok   missing activity and mixed-ring stress gates")
 PY
 
-# Fixtures committed in the repo must be valid JSON with expected shape.
-python3 - "$ROOT/qml/fixtures/demo_summary.json" "$ROOT/qml/fixtures/demo_hourly_hr.json" <<'PY'
+# Compare deterministic demo fields. Device freshness and generation time vary.
+python3 - "$ROOT/qml/fixtures/demo_summary.json" "$ROOT/qml/fixtures/demo_hourly_hr.json" "$TMP/fixtures" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
 h = json.load(open(sys.argv[2]))
 assert len(s["nights"]) >= 5
 assert "vitals" in s and "activity_daily" in s
 assert len(h["hours"]) > 0 and h["latest"]
-print("ok   bundled fixtures shape")
+from pathlib import Path
+fresh = Path(sys.argv[3])
+expected = json.loads((fresh / "demo_summary.json").read_text())
+for key in ("training", "stress", "activity_suggestions", "activity_daily", "workout_energy", "route_motion"):
+    assert s[key] == expected[key], f"Stale demo_summary.json section: {key}"
+assert h["workouts"] == json.loads((fresh / "demo_hourly_hr.json").read_text())["workouts"]
+print("ok   bundled demo matches generated feature data")
 PY
 
 echo "all smoke tests passed"

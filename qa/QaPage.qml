@@ -296,8 +296,9 @@ Page {
                 if (training) training.expanded = true
                 var pulse = findNamed(p, "quietPulse")
                 if (pulse) {
-                    if (!pulse.latest || pulse.latest.quiet_pulse.low.bpm !== 59 ||
+                    if (!pulse.visible || !pulse.latest || pulse.latest.quiet_pulse.baseline !== 67 || pulse.latest.quiet_pulse.low.bpm !== 59 ||
                             pulse.latest.quiet_pulse.high.bpm !== 79) log("PULSE_ERROR quiet range")
+                    else log("PULSE_OK")
                     pulse.expanded = true
                 }
                 if (stress) {
@@ -342,7 +343,7 @@ Page {
                             workout.recording.covered_s !== 580 || workout.zones[5] !== 100 ||
                             sport.currentIndex !== 2) log("WORKOUT_ERROR coverage, zone or sport")
                     else log("WORKOUT_OK")
-                    if (workout.estimate.covered_s !== 600 || motion.current.active_min !== 30)
+                    if (workout.estimate !== undefined && (workout.estimate.covered_s !== 600 || motion.current.active_min !== 30))
                         log("WORKOUT_ERROR movement coverage")
                     workout.expanded = false
                     oura.setMaxHeartRate(0)
@@ -357,22 +358,50 @@ Page {
                     log("STRESS_OK")
                 }
                 if (motion.decision !== "dismissed") log("INSIGHTS_ERROR dismissal")
-                if (sport) {
+                if (sport && motion.labels.indexOf("confirmed:swim") >= 0) {
                     var id = motion.current.id
                     var dayKey = motion.current.day
                     var initial = p.summary.activity_daily[dayKey].steps
-                    oura.reviewActivity(id, "confirmed:cycle")
-                    if (p.summary.activity_daily[dayKey].steps >= initial)
-                        log("WORKOUT_ERROR cycling adjustment")
-                    oura.reviewActivity(id, "confirmed:run")
-                    if (p.summary.activity_daily[dayKey].steps !== initial)
+                    var kcal = p.summary.activity_daily[dayKey].active_kcal
+                    for (var i = 0; i < 2; i++) {
+                        var label = i === 0 ? "confirmed:cycle" : "confirmed:swim"
+                        if (!oura.reviewActivity(id, label) ||
+                                p.summary.activity_daily[dayKey].steps !== initial - 4500 ||
+                                p.summary.activity_daily[dayKey].active_kcal !== kcal)
+                            log("WORKOUT_ERROR step correction " + label)
+                    }
+                    if (!oura.reviewActivity(id, "confirmed:run") ||
+                            p.summary.activity_daily[dayKey].steps !== initial)
                         log("WORKOUT_ERROR step restoration")
+                    else if (workout && workout.estimate && workout.estimate.covered_s === 600)
+                        log("STEP_REVIEW_OK")
                 }
                 oura.reviewActivity(motion.current.id, "")
                 readiness.position = 0
                 readiness.expanded = false
                 motion.reviewed = false
+                // The ten-night fixture only exercises calibration. Feed a
+                // separate mature report to the QA card for one render cycle.
+                if (stress && stress.week !== undefined) {
+                    var sample = JSON.parse(JSON.stringify(stress.report))
+                    sample.days[0].resilience = {level:3, complete:25, recent:12, load:32, rest:60, night:78}
+                    sample.days[0].cumulative = {through:"2026-12-20", pairs:21, level:1,
+                        load:32, heart:26, sleep:30, temperature_pairs:20}
+                    stress.report = sample
+                    stress.expanded = true
+                }
             } else {
+                if (stress && stress.week !== undefined) {
+                    inspectRoot("PAGE Weekly contributors", p)
+                    var labels = textLog.join(" ")
+                    if (!stress.rated || !stress.mature || labels.indexOf("Heart strain · 26") < 0 ||
+                            labels.indexOf("Night recovery · 78") < 0 ||
+                            labels.indexOf("Temperature excluded") < 0 || labels.indexOf("Temperature change ·") >= 0)
+                        log("CUMULATIVE_ERROR mature contributors")
+                    else log("CUMULATIVE_OK")
+                    stress.expanded = false
+                    stress.report = Qt.binding(function() { return p.summary.stress })
+                }
                 if (motion.entries.length !== motion.sessions.length || motion.decision)
                     log("INSIGHTS_ERROR undo")
                 log("INSIGHTS_OK")
@@ -469,6 +498,8 @@ Page {
             }
             if (trend.metricKey !== "steps") log("TREND_ERROR picker");
             if (oura.demoMode && featureStep === 4) {
+                inspectRoot("PAGE Weekly trend", p)
+                if (textLog.join(" ").indexOf("Fitted weekly change") >= 0) log("TREND_OK")
                 tap(findNamed(p, "earlierPeriod"));
                 featureStep++;
                 return true;
@@ -557,7 +588,16 @@ Page {
                 p.snapshot = {status:"QA", rows:[row]}
                 var match = p.matchWorkout(row)
                 if (oura.demoMode ? !!match : (!match || match.cadence !== 150 || match.seen !== 9)) log("ROUTE_ERROR cadence")
-                else log("ROUTE_OK")
+                else {
+                    if (!oura.demoMode) {
+                        p.motion = [[minute + 1, 4, 150], [minute + 6, 4, 150]]
+                        var partial = p.matchWorkout(row)
+                        if (!partial || partial.seen !== 8 || partial.cadence !== null)
+                            log("ROUTE_ERROR incomplete coverage")
+                        p.motion = [[minute, 10, 150]]
+                    }
+                    log("ROUTE_OK")
+                }
             }
             log("PAGE_TOP " + currentName + " y=" + p.mapToItem(null, 0, 0).y);
             waits = 0;

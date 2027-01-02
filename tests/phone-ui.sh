@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 phone=${1:?Usage: tests/phone-ui.sh root@phone}
 options=(-o BatchMode=yes -i "${SSH_KEY:-$HOME/.ssh/id_ed25519}")
+source tests/phone-version.sh
+minor=$(phone_minor "${2:-}" rpm/harbour-oura.spec)
 remote=$(ssh "${options[@]}" "$phone" 'mktemp -d /tmp/oura-ui.XXXXXXXX')
 [[ $remote =~ ^/tmp/oura-ui\.[A-Za-z0-9]+$ ]]
 trap 'ssh "${options[@]}" "$phone" "rm -rf $remote"' EXIT
@@ -13,7 +15,7 @@ if [[ -n ${2:-} ]]; then
         ssh "${options[@]}" "$phone" "cd $remote && tar -xf - ./usr/bin/harbour-oura ./usr/share/harbour-oura/qml"
 fi
 scp -O "${options[@]}" qa/{QaPage,qa-main,qa-forget}.qml tests/forget.py tests/CoverStates.qml "$phone:$remote/"
-ssh "${options[@]}" "$phone" "cd $remote && unshare -m --propagation private bash -s" <<'REMOTE'
+ssh "${options[@]}" "$phone" "cd $remote && unshare -m --propagation private bash -s -- $minor" <<'REMOTE'
 set -eu
 if [ -f usr/bin/harbour-oura ]; then
     mount --bind "$PWD/usr/bin/harbour-oura" /usr/bin/harbour-oura
@@ -41,7 +43,7 @@ run_ui_test env QA_UI_BUS="unix:path=$runtime/dbus/user_bus_socket" \
 sed -i '/id: root$/a\    property alias pulse: pulseAction; property alias syncButton: syncAction' qml/cover/CoverPage.qml
 sed 's|\.\./qml/||g' CoverStates.qml >qml/CoverStates.qml
 sed '/id: window$/a\    CoverStates { visible: false }' qa-main.qml >qml/harbour-oura.qml
-run_ui_test bash -s <<'USER'
+run_ui_test bash -s -- "$1" <<'USER'
 set -eu
 for demo in true false; do
     export XDG_DATA_HOME=$PWD/state/$demo
@@ -58,7 +60,7 @@ for demo in true false; do
     done
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
-    grep -E '^W |^C |^F |CoverStates failures|QA (GESTURES_OK|TRAINING_OK|STRESS_OK|WORKOUT_OK|INSIGHTS_OK|FEATURES_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -40
+    grep -E '^W |^C |^F |CoverStates failures|QA ([A-Z_]+_OK|SUMMARY|.*ERROR|.*TIMEOUT|OVERFLOW|BAD_TEXT|TRUNCATED|PAGE .* inspected=)' "$log" | head -60
     grep -q 'QA ALL_DONE' "$log" || { grep "QA " "$log" | tail -12 | cut -c1-180; exit 1; }
     grep -q "SUMMARY overflows=0 truncatedButtons=0 badTexts=0 demoMode=$demo" "$log"
     if grep -Eq '^[WCF] |QA (.*ERROR|.*TIMEOUT|.*FAILED|PAGE_NOT_ACTIVE|TICK_BUDGET_EXCEEDED)' "$log"; then exit 1; fi
@@ -66,21 +68,23 @@ for demo in true false; do
     grep -q 'CoverStates icon ready' "$log"
     grep -q 'CoverStates sync icon ready' "$log"
     grep -q 'QA FEATURES_OK' "$log"
-    if [ "$demo" = true ] && grep -q 'objectName: "readinessCard"' "$PWD/qml/components/ReadinessCard.qml" 2>/dev/null; then
-        grep -q 'QA INSIGHTS_OK' "$log"
-        if [ -f "$PWD/qml/components/StressCard.qml" ]; then
-            grep -q 'QA STRESS_OK' "$log"
+    require_check() {
+        if [ "$1" -ge "$2" ] && ! grep -Fq "QA ${3}_OK" "$log"; then
+            echo "Missing QA ${3}_OK for 0.$1 (demo=$demo)" >&2
+            exit 1
         fi
-        if [ -f "$PWD/qml/components/TrainingCard.qml" ]; then
-            grep -q 'QA TRAINING_OK' "$log"
-        fi
-        if [ -f "$PWD/qml/components/WorkoutCard.qml" ]; then
-            grep -q 'QA WORKOUT_OK' "$log"
-        fi
+    }
+    if [ "$demo" = true ]; then
+        require_check "$1" 9 INSIGHTS
+        require_check "$1" 10 WORKOUT
+        require_check "$1" 11 STRESS
+        require_check "$1" 12 PULSE
+        require_check "$1" 12 TREND
+        require_check "$1" 13 TRAINING
+        require_check "$1" 14 CUMULATIVE
+        require_check "$1" 15 STEP_REVIEW
     fi
-    if [ -f "$PWD/qml/components/RouteMotion.js" ]; then
-        grep -q 'QA ROUTE_OK' "$log"
-    fi
+    require_check "$1" 16 ROUTE
     grep -q "QA FORGET_WARNING_OK" "$log"
     for page in MenuPage.qml TrendsPage.qml TagsPage.qml HistoryPage.qml RingPage.qml SettingsPage.qml HeartProfilePage.qml FeaturesPage.qml SyncPage.qml; do
         grep -Fq "QA PAGE $page inspected=" "$log"
