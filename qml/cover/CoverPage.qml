@@ -598,7 +598,8 @@ CoverBackground {
             CoverSlide {
                 visible: root.slide === 2 && !root.summaryEmpty
                 title: qsTr("Activity")
-                detail: root.activityKey
+                detail: root.activity && root.activity.movement_through
+                        ? root.activityKey.slice(5) + " " + root.activity.movement_through : root.activityKey
 
                 Label {
                     width: parent.width

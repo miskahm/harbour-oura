@@ -6,6 +6,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797330600": 4200,
         "1797348600": 4500
@@ -18,6 +19,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797417000": 4200,
         "1797435000": 4500
@@ -30,6 +32,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797503400": 4200,
         "1797521400": 4500
@@ -42,6 +45,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797589800": 4200,
         "1797607800": 4500
@@ -54,6 +58,7 @@
       "distance_m": 0,
       "estimated_steps": 0.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": null,
       "steps": 0.0,
       "total_kcal": 1856.0
@@ -63,6 +68,7 @@
       "distance_m": 0,
       "estimated_steps": 0.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": null,
       "steps": 0.0,
       "total_kcal": 1856.0
@@ -72,6 +78,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797849000": 4200,
         "1797867000": 4500
@@ -84,6 +91,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1797935400": 4200,
         "1797953400": 4500
@@ -96,6 +104,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1798021800": 4200,
         "1798039800": 4500
@@ -108,6 +117,7 @@
       "distance_m": 9829,
       "estimated_steps": 12900.0,
       "movement_minutes": 1440,
+      "movement_through": "23:59",
       "step_windows": {
         "1798108200": 4200,
         "1798126200": 4500
@@ -1421,14 +1431,14 @@
       }
     ],
     "synced": "Sat 01-02",
-    "synced_hm": "22:49",
+    "synced_hm": "23:11",
     "total_events": 1934
   },
   "digest": "HRV -19%, resting HR +3 bpm. Recovery dipping, take it easy.",
   "fitness": {
     "vo2max": 45.4
   },
-  "generated_at": 1798922981.0,
+  "generated_at": 1798924302.0,
   "illness": null,
   "nights": [
     {

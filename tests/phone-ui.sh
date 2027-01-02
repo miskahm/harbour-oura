@@ -83,6 +83,7 @@ for demo in true false; do
         require_check "$1" 13 TRAINING
         require_check "$1" 14 CUMULATIVE
         require_check "$1" 15 STEP_REVIEW
+        require_check "$1" 17 MOVEMENT_TIME
     fi
     require_check "$1" 16 ROUTE
     grep -q "QA FORGET_WARNING_OK" "$log"

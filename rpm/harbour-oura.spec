@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.16.0
+Version:    0.17.0
 Release:    1
 Requires:   qml(Nemo.KeepAlive)
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
@@ -51,6 +51,10 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.17.0-1
+- Show movement freshness and unrounded step estimates, align hourly pulse and isolate workout energy by ring.
+- Speed up clock lookups, Routes matching and activity reviews.
+
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.16.0-1
 - Match shared Routes workouts with ring movement, coverage and estimated cadence.
 

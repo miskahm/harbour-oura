@@ -25,7 +25,7 @@ inline bool adjustReviewedSteps(QJsonObject &summary, const QVariantMap &reviews
                 removed += item.value().toInt();
         }
         if (removed == day.value("excluded_steps").toInt()) continue;
-        const int steps = qRound(qMax(0., day.value("estimated_steps").toDouble() - removed) / 100.) * 100;
+        const int steps = qRound(qMax(0., day.value("estimated_steps").toDouble() - removed));
         day.insert("steps", steps);
         day.insert("distance_m", int(steps * 0.762));
         if (removed) day.insert("excluded_steps", removed);

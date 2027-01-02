@@ -2792,6 +2792,7 @@ pub fn build_summary(
         }
     }
     let mut coverage = std::collections::BTreeMap::<String, u32>::new();
+    let mut latest_movement = std::collections::BTreeMap::new();
     for (&minute, &mv) in &movement.0 {
         let local_minute = minute + (tz * 60.).round() as i64;
         let key = ymd_label((minute * 60) as f64, tz);
@@ -2800,6 +2801,7 @@ pub fn build_summary(
         prof_cnt.entry(key.clone()).or_insert([0; 96])[bucket] += 1;
         if mv >= 0.5 {
             *coverage.entry(key.clone()).or_default() += 1;
+            latest_movement.insert(key.clone(), minute);
         }
         let e = daily.entry(key).or_default();
         e.0 += daily_active_kcal(mv, weight);
@@ -2863,15 +2865,15 @@ pub fn build_summary(
     let activity_daily: Value = daily
         .iter()
         .map(|(k, (act, steps))| {
-            let steps_r = (steps / 100.0).round() * 100.0;
             // walking distance from steps via ecore's actinfo_steps_to_meters (0.762 m/step)
-            let distance_m = oura_analysis::ported::metabolic::steps_to_meters(steps_r as u32);
+            let distance_m = oura_analysis::ported::metabolic::steps_to_meters(*steps as u32);
             (
                 k.clone(),
                 json!({
                     "active_kcal": act.round(),
                     "total_kcal": (bmr_kcal_day + act).round(),
-                    "steps": steps_r,
+                    "steps": steps,
+                    "movement_through": latest_movement.get(k).map(|m| hm((m * 60) as f64, tz)),
                     "estimated_steps": steps,
                     "step_windows": step_windows.get(k),
                     "movement_minutes": coverage.get(k).copied().unwrap_or(0),

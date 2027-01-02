@@ -53,7 +53,7 @@ int main(int argc, char **argv)
             return 0;
         }
         if (cmd == "summary" && qEnvironmentVariableIsSet("OURA_TEST_STEPS")) {
-            puts(R"({"ok":true,"data":{"activity_daily":{"2026-12-24":{"steps":7200,"estimated_steps":7160,"step_windows":{"1798126200":3150}}}}})");
+            puts(R"({"ok":true,"data":{"activity_daily":{"2026-12-24":{"steps":7160,"estimated_steps":7160,"step_windows":{"1798126200":3150}}}}})");
             return 0;
         }
         if (cmd == "summary" || cmd == "hourly-hr") {
@@ -104,15 +104,15 @@ int main(int argc, char **argv)
         int changes = 0;
         QObject::connect(&c, &C::summaryJsonChanged, &c, [&] { ++changes; });
         assert(c.reviewActivity("1798126200", "dismissed"));
-        assert(steps() == 7200 && changes == 0);
+        assert(steps() == 7160 && changes == 0);
         assert(c.reviewActivity("1798126200", "confirmed:cycle"));
-        assert(steps() == 4000 && changes == 1);
+        assert(steps() == 4010 && changes == 1);
         assert(c.reviewActivity("1798126200", "confirmed:swim"));
         c.refreshSummary();
         until([&] { return !c.busy(); });
-        assert(steps() == 4000 && changes == 1);
+        assert(steps() == 4010 && changes == 1);
         assert(c.reviewActivity("1798126200", ""));
-        assert(steps() == 7200 && changes == 2);
+        assert(steps() == 7160 && changes == 2);
         c.setDemoMode(true);
         assert(c.activityReviews().isEmpty());
         assert(bus.registerService(name));

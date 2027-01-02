@@ -612,8 +612,11 @@ Page {
 
                 Label {
                     width: parent.width
+                    objectName: "movementCoverage"
                     visible: !!page.activity && Format.isNum(page.activity.movement_minutes)
                     text: !visible ? "" : qsTr("Steps and distance estimated from %1 of movement data.").arg(Format.fmtDurationMinutes(page.activity.movement_minutes))
+                          + (page.activity.movement_through ? qsTr(" Latest movement data %1 at %2.").arg(page.activityKey).arg(page.activity.movement_through) : "")
+                          + qsTr(" Updates after sync. Light movement may add no steps.")
                           + (page.activity.excluded_steps ? qsTr(" Cycling or swimming excluded.") : "")
                     color: Chart.colors.ink2
                     wrapMode: Text.Wrap

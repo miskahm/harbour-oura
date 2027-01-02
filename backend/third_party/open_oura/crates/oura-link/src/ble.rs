@@ -248,6 +248,11 @@ pub async fn scan(name_contains: &str, timeout: Duration) -> Result<Vec<Discover
     Ok(found)
 }
 
+#[cfg(target_os = "linux")]
+fn pending_connect(message: &str, exact_target: bool) -> bool {
+    exact_target && (message.ends_with("In Progress") || message.contains("org.bluez.Error.InProgress"))
+}
+
 impl BleTransport {
     /// Scan for and connect to a ring, selecting the strongest match for
     /// `name_contains`. If `address` is given, only a device whose id matches is
@@ -340,12 +345,28 @@ impl BleTransport {
         // makes these calls hang forever. Bound the whole setup phase so we fail with
         // an actionable error instead of blocking indefinitely.
         let write_char = tokio::time::timeout(CONNECT_TIMEOUT, async {
-            if !peripheral.is_connected().await? {
-                if let Err(first_err) = peripheral.connect().await {
-                    tracing::debug!("BLE connect attempt 1 failed ({first_err}); retrying after 1s");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    peripheral.connect().await?;
+            let mut retried = false;
+            #[cfg(target_os = "linux")]
+            let mut cleared = false;
+            while !peripheral.is_connected().await? {
+                let Err(err) = peripheral.connect().await else { break };
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if peripheral.is_connected().await? {
+                    break;
                 }
+                // A timed-out D-Bus call can leave a pending BlueZ Connect.
+                // Cancel it once, only on the requested disconnected ring.
+                #[cfg(target_os = "linux")]
+                if !cleared && pending_connect(&err.to_string(), !scanning) {
+                    cleared = true;
+                    peripheral.disconnect().await?;
+                    retried = true;
+                    continue;
+                }
+                if retried {
+                    return Err(err.into());
+                }
+                retried = true;
             }
 
             let (write_char, notify_chars) = resolve_oura_characteristics(
@@ -410,6 +431,15 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_recover_pending_connect_for_requested_ring() {
+        assert!(pending_connect("ble error: In Progress", true));
+        assert!(pending_connect("org.bluez.Error.InProgress", true));
+        assert!(!pending_connect("In Progress", false));
+        assert!(!pending_connect("Authentication Failed", true));
+    }
 
     fn advertisement(
         name: Option<&str>,

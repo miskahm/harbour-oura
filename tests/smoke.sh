@@ -169,6 +169,19 @@ assert estimate(useForEstimates=False) == default
 settings.unlink()
 print("ok   profile opt-in and recalculation")
 
+# A single qualifying minute remains visible at its full estimated value.
+with sqlite3.connect(root / "oura.db") as db:
+    packets = db.execute("SELECT id,decoded_json FROM events WHERE tag=80 ORDER BY ring_timestamp DESC").fetchall()
+    db.execute("UPDATE events SET decoded_json='{}' WHERE tag=80")
+    db.execute("UPDATE events SET decoded_json=? WHERE id=?", (json.dumps({"met":[2.4,2.5]}), packets[0][0]))
+single = recalculate()["activity_daily"]
+assert len(single) == 1
+day = next(iter(single.values()))
+assert day["steps"] == 105 and day["distance_m"] == 80 and day["movement_through"] == "23:59", day
+with sqlite3.connect(root / "oura.db") as db:
+    db.executemany("UPDATE events SET decoded_json=? WHERE id=?", [(raw,i) for i,raw in packets])
+print("ok   unrounded steps and movement time")
+
 # Sync and live recording can be from different rings.
 with sqlite3.connect(root / "oura.db") as db:
     db.execute("UPDATE readings SET serial='OTHER' WHERE kind IN ('workout_start','heart_rate_workout')")

@@ -361,6 +361,9 @@ Page {
                 if (sport && motion.labels.indexOf("confirmed:swim") >= 0) {
                     var id = motion.current.id
                     var dayKey = motion.current.day
+                    var coverage = findNamed(p, "movementCoverage")
+                    if (coverage && coverage.text.indexOf("23:59") >= 0 &&
+                            coverage.text.indexOf(p.activityKey) >= 0) log("MOVEMENT_TIME_OK")
                     var initial = p.summary.activity_daily[dayKey].steps
                     var kcal = p.summary.activity_daily[dayKey].active_kcal
                     for (var i = 0; i < 2; i++) {

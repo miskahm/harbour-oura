@@ -8,13 +8,20 @@ Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RP
 
 > **[Bring your own models](#bring-your-own-models)** · Oura’s proprietary PyTorch models are excluded from this repository and the release RPM. You can track qualifying nights without them.
 
+## What's in 0.17.0
+
+- **Steps.** Today and the Activity cover show the latest movement data time. The estimate updates after sync and no longer rounds to hundreds. Short or light walks may still contribute zero. See [how steps are estimated](READINESS.md#steps-and-energy-after-a-sync).
+- **Bluetooth.** Retry a pending BlueZ connection once when the selected ring is still disconnected. The app keeps the existing pairing.
+- **Heart rate and workouts.** The hourly chart and dashboard use the same latest dated pulse. Workout energy requires a matching ring and an unambiguous start time.
+- **Performance.** Faster history queries, Routes matching and activity reviews. See the [benchmark and review](REVIEW.md).
+
+<details>
+<summary>Earlier releases</summary>
+
 ## What's in 0.16.0
 
 - **Routes.** Review GPS pace or cycling speed alongside movement coverage from the ring. Walks, hikes and runs can show an estimated cadence when the data is complete and consistent with GPS speed.
 - **Privacy.** Matching happens on your phone. The apps exchange summaries only. GPS tracks and the minute-by-minute movement history stay private. See [matching rules and limits](ROUTES.md).
-
-<details>
-<summary>Earlier releases</summary>
 
 ## What's in 0.15.0
 
@@ -120,7 +127,7 @@ Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Sele
 - **Menu → Trends.** Pick one of 22 metrics and browse 7, 30, 90 or 365 days at a time. Bedtime and wake time averages wrap across midnight. Gold dots mark tagged dates. Select a day to read or edit its tags.
 - **Tags.** Add presets or free text by date. Tags stay in an owner-only local file separate from Routes summaries. Demo tags are temporary.
 - **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
-- **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
+- **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the estimated count, your current goal and steps remaining.
 - **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
 - **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart starts a 30-second check after connecting. The last sample or “No reading” stays visible for 15 seconds. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Tap the rightmost button to sync. It leaves the rotation setting unchanged.
 ## How it works
@@ -302,7 +309,7 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.16.0-1.aarch64.rpm
+rpm_file=harbour-oura-0.17.0-1.aarch64.rpm
 scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
@@ -317,7 +324,7 @@ The authenticated `features` command is read-only unless supplied with `--change
 
 ## QA harness & Sailfish gotchas
 
-The phone checks select required features by installed RPM version or by the candidate's standard filename. A renamed candidate uses the current spec version. Keep the original filename when testing older builds. The checks cover the additions from 0.9 through 0.16, including quiet pulse, weekly trends, training coverage, contributor bars, cycling and swimming corrections, and Routes matching with gaps. The ten-night demo exercises calibration. The UI harness also injects a temporary mature stress report to test the contributor display. The smoke test compares deterministic demo sections with newly generated synthetic data.
+The phone checks select required features by installed RPM version or by the candidate's standard filename. A renamed candidate uses the current spec version. Keep the original filename when testing older builds. The checks cover the additions from 0.9 through 0.17, including movement timestamps, quiet pulse, weekly trends, training coverage, contributor bars, cycling and swimming corrections, and Routes matching with gaps. The ten-night demo exercises calibration. The UI harness also injects a temporary mature stress report to test the contributor display. The smoke test compares deterministic demo sections with newly generated synthetic data.
 
 Run `node tests/features.cjs` for switch dependencies, `tests/forget.sh` for controller behavior on a private bus and `cargo test --locked --workspace` in `backend/` for the BLE protocol, readback and history tests.
 

@@ -81,6 +81,11 @@ if minor >= 16:
     assert any(a <= start and a + n >= start + 30 and rate == 150
                for a, n, rate in summary["route_motion"])
     print("Routes movement aligned with detected activity")
+if minor >= 17:
+    hr = summary["vitals"]["hr"]
+    assert hourly["latest"] == {"bpm":hr["latest"], "unix":hr["at_unix"]} and hr["latest"] == 67
+    assert summary["activity_daily"][latest["day"]]["movement_through"] == "23:59"
+    print("Dated pulse and movement freshness passed")
 if minor >= 9:
     assert "profile" not in summary
     assert all(n["spo2_source"] == "firmware" for n in summary["nights"])

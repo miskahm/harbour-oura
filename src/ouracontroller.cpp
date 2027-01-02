@@ -1075,7 +1075,7 @@ void OuraController::startSync(bool automatic)
         emit syncFinished(ok);
         if (!ok) {
             if (automatic) {
-                if (!m_demoMode) setInfoText(tr("Automatic sync failed. Choose Sync now to retry."));
+                if (!m_demoMode) setInfoText(tr("Sync failed. Showing saved data. Keep the ring nearby, disconnect other phones and choose Sync now."));
             } else {
                 setErrorText(error);
             }
