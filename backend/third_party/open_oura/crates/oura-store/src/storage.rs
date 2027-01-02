@@ -456,6 +456,35 @@ impl Store {
         Ok(())
     }
 
+    /// Keep every timestamp for boot detection, but only load JSON for time
+    /// anchors (0x42, 0x85) and HR packets (0x5d, 0x80). Match decoded_events order.
+    pub fn visit_heart_history(&self, mut visit: impl FnMut(i64, u8, &str, i64)) -> Result<()> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT ring_timestamp, tag,
+                    CASE WHEN tag IN (66,133,93,128) THEN decoded_json ELSE '' END, captured_unix
+             FROM {} WHERE decoded_json IS NOT NULL OR (tag = 65 AND LENGTH(body) >= 14)
+             ORDER BY captured_unix, id",
+            clock_events_relation(&self.conn)
+        ))?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            visit(row.get(0)?, row.get(1)?, row.get_ref(2)?.as_str().unwrap_or(""), row.get(3)?);
+        }
+        Ok(())
+    }
+
+    /// Phone timestamps are already Unix seconds. Never use spot checks as exercise.
+    pub fn visit_workout_readings(&self, mut visit: impl FnMut(i64, f64)) -> Result<()> {
+        let mut stmt = self.conn.prepare(
+            "SELECT captured_unix, value FROM readings WHERE kind='heart_rate_workout' AND unit='bpm'",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            visit(row.get(0)?, row.get(1)?);
+        }
+        Ok(())
+    }
+
     /// Convenience: store a battery reading.
     pub fn insert_battery(&self, serial: &str, battery: &Battery) -> Result<()> {
         self.insert_reading(serial, "battery_percent", battery.percent as f64, "%")

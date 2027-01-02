@@ -78,7 +78,6 @@ pub fn save_key(path: &Path, key: &[u8; 16]) -> Result<(), HelperError> {
             .mode(0o600)
             .open(path)
             .map_err(fail)?;
-        f.write_all(contents.as_bytes()).map_err(fail)?;
         // mode() above only applies on create; tighten an already-existing file too.
         f.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(|e| {
             HelperError::new(
@@ -86,6 +85,8 @@ pub fn save_key(path: &Path, key: &[u8; 16]) -> Result<(), HelperError> {
                 format!("setting key file permissions {}: {e}", path.display()),
             )
         })?;
+        f.write_all(contents.as_bytes()).map_err(fail)?;
+        f.sync_all().map_err(fail)?;
     }
     #[cfg(not(unix))]
     {

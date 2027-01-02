@@ -1,26 +1,17 @@
 # Oura for Sailfish OS
 
-A native Sailfish OS app for [Oura Ring](https://ouraring.com/): cloud-free BLE sync and a local health dashboard.
+Sync your [Oura Ring](https://ouraring.com/) directly over Bluetooth LE and view sleep, heart rate, HRV, activity, skin temperature and blood oxygen on your phone. The app works without an Oura account or cloud sync.
 
-- **No cloud, no account.** The ring talks directly to your phone over Bluetooth LE. The app stores ring data locally and only shares summaries when you choose to.
-- **Guided setup.** On the first unpaired launch, put your ring on its powered charger, tap **Find my ring**, select the ring and confirm pairing. Choose **Skip for now** to dismiss setup across restarts. Reopen it from **My ring → Guided setup**.
-- **Local dashboard.** Sleep score and stages, HRV, resting heart rate, skin temperature, SpO2, sleep debt, symptom radar, activity, and hourly heart rate.
-- **Today, Vitals and My Health.** Swipe horizontally or tap the tabs. Each tab keeps its scroll position. Tap the active tab to return to the top. Today separates time asleep from time in bed and charts hourly heart rate. A paired ring can start a 30-second heart rate measurement. Use the arrows in Vitals to browse recorded nights. Current-only readings and the symptom radar are hidden when browsing older nights.
-- **Sleep timing.** My Health shows the mean absolute change in bedtime and wake time between consecutive recorded nights over 14 calendar days. Clock differences use the shorter path across midnight. Gaps are skipped.
-- **Trends.** My Health compares the latest 7 or 30 calendar days with the preceding period. Press and slide across a chart to read individual days. Periods end at the latest recorded wake or activity date. Missing values are excluded, recorded zeros count, and the longest measured sleep represents each wake date. Step goal counts use your current target.
-- **Menu → Trends.** Pick one of 22 metrics and browse 7, 30, 90 or 365 days at a time. Bedtime and wake time averages wrap across midnight. Gold dots mark tagged dates. Select a day to read or edit its tags.
-- **Tags.** Add presets or free text by date. Tags stay in an owner-only local file separate from Routes summaries. Demo tags are temporary.
-- **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
-- **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
-- **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
-- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Previous and Next to browse sleep, vitals, activity and heart rate. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
-- **[Routes integration](#routes-integration).** View workouts recorded in Routes and share daily ring summaries on the same phone.
-- **Demo mode.** Explore the UI with bundled synthetic data before pairing a ring.
-- **Reuses [open_oura](https://github.com/Th0rgal/open_oura) and [open_health](https://github.com/Th0rgal/open_health).** The app includes the MIT-licensed Rust code for ring communication, sync, storage and metrics. Install just the Oura RPM.
+[Latest published aarch64 RPM](https://github.com/miskahm/harbour-oura/releases/latest) · [Pair your ring](#pairing-a-ring) · [Ring features](#configure-native-recording) · [Routes](#routes-integration) · [Build from source](#build-the-rpm)
 
-Built for Sailfish OS 5.2 (aarch64) with Silica / Qt 5.6.
+Built for Sailfish OS 5.2 on aarch64 with Silica and Qt 5.6. Install the Oura RPM on its own or add Routes for workout tracking.
 
-[Download the latest aarch64 RPM from GitHub Releases](https://github.com/miskahm/harbour-oura/releases/latest).
+## What's in 0.7.0
+
+- **Configure six native sensors and recording modes.** Open **Settings → Ring features → Read from ring** to see what your firmware supports. Review pending changes before applying them.
+- **Check your pulse from the cover.** Tap the heart on a paired, idle cover for a 30-second reading. The app requests restoration of your previous daytime recording mode afterward.
+- **Record workout heart rate.** Routes 0.5.1 can start and stop a live Bluetooth session with your workout. Oura saves valid samples in the hourly chart. Keep your phone nearby.
+- **Load history with less memory.** The hourly chart skips unrelated event payloads. See the [review and benchmark](REVIEW.md).
 
 ## Screenshots
 
@@ -47,6 +38,17 @@ Captured on Jolla in demo mode with synthetic ring data, tags and workouts. Sele
   <a href="screenshots/routes.png"><img src="screenshots/routes.png" width="240" alt="Synthetic workouts from Routes"></a>
 </p>
 
+## Dashboard, sync and cover
+
+- **Today, Vitals and My Health.** Swipe horizontally or tap the tabs. Each tab keeps its scroll position. Tap the active tab to return to the top. Today separates time asleep from time in bed and charts hourly heart rate. A paired ring can start a 30-second heart rate measurement. Use the arrows in Vitals to browse recorded nights. Current-only readings and the symptom radar are hidden when browsing older nights.
+- **Sleep timing.** My Health shows the mean absolute change in bedtime and wake time between consecutive recorded nights over 14 calendar days. Clock differences use the shorter path across midnight. Gaps are skipped.
+- **Trends.** My Health compares the latest 7 or 30 calendar days with the preceding period. Press and slide across a chart to read individual days. Periods end at the latest recorded wake or activity date. Missing values are excluded, recorded zeros count, and the longest measured sleep represents each wake date. Step goal counts use your current target.
+- **Menu → Trends.** Pick one of 22 metrics and browse 7, 30, 90 or 365 days at a time. Bedtime and wake time averages wrap across midnight. Gold dots mark tagged dates. Select a day to read or edit its tags.
+- **Tags.** Add presets or free text by date. Tags stay in an owner-only local file separate from Routes summaries. Demo tags are temporary.
+- **Activity preferences.** Rest Mode pauses goal feedback while recording and sync remain available. Hide calories removes calorie readings from the dashboard, history, cover, trends and future Routes summaries. Existing shared files are unchanged. An optional maximum heart rate enables percentage display during a live reading.
+- **Daily step goal.** Set your target under **Settings → Daily step goal**. The default is 10,000 steps. The progress ring on Overview, Activity History and the Activity cover shows the recorded count, your current goal and steps remaining.
+- **Automatic sync.** By default a paired ring syncs after the dashboard loads on every launch. Returning to the app triggers another attempt if at least five minutes have passed since the previous attempt. Sailfish schedules hourly syncs while the app stays open or minimized. Closing the app stops them. Sync waits for live heart rate or other ring operations to finish and pauses in demo mode. **Settings → Automatic sync** shows the last successful sync and lets you disable scheduling. **Sync now** bypasses the cooldown.
+- **Interactive cover.** The cover shows the last known ring battery percentage. A ~ prefix marks readings at least 24 hours old or without a timestamp. Use Next to cycle through sleep, vitals, activity and heart rate. On a paired, idle cover the heart replaces Previous and starts a 30-second check. The heart card stays in view during the check unless you navigate away. The cover skips pages without data. Turn off **Settings → Home screen cover → Rotate automatically** for manual navigation. Automatic mode changes pages every 15 seconds while the cover is active. Sync appears when a paired ring is ready.
 ## How it works
 
 The RPM installs one executable, `/usr/bin/harbour-oura`. It contains the Silica interface, the C++ controller and the statically linked Rust backend.
@@ -61,6 +63,8 @@ harbour-oura  (Silica QML and C++)
    └─ oura-summary  Health metrics
 ```
 
+The app uses [open_oura](https://github.com/Th0rgal/open_oura) for ring communication and storage and [open_health](https://github.com/Th0rgal/open_health) for local analysis.
+
 Local data lives in `~/.local/share/harbour-oura/harbour-oura/`. This directory contains the ring database, pairing key, settings, tags and debug log.
 
 ## Pairing a ring
@@ -71,6 +75,21 @@ Local data lives in `~/.local/share/harbour-oura/harbour-oura/`. This directory 
 4. Wait for automatic sync or tap **Sync now** to start immediately. The app can reconnect to the saved Oura device even when a scan reports no signal strength.
 
 > Sailjail requests Bluetooth access for the ring and Documents access for optional Routes sharing. Enable Bluetooth before scanning. The app uses a [patched bluez-async 0.8.2](backend/third_party/bluez-async/VENDORED.md) to avoid a privileged radio operation and includes the D-Bus client from libdbus-sys 0.2.7. See [D-Bus notices](src/DBUS-COPYING).
+
+## Configure native recording
+
+Open **Settings → Ring features** and tap **Read from ring** with a paired, idle ring nearby. Each switch shows the ring's automatic recording mode. A disabled switch indicates an unavailable feature, an active session or a dependency that cannot be checked.
+
+| Switch | Effect |
+|---|---|
+| Daytime heart rate | Enables automatic daytime pulse measurements. Live checks temporarily override the mode and request restoration when they end. |
+| Resting heart rate | Enables automatic resting measurements during sleep. |
+| Step motion | Records motion for activity analysis. Turning this off also stages exercise heart rate off. |
+| Exercise heart rate | Enables the ring's automatic exercise sensing. Turning it on also stages step motion on. This is separate from Routes live recording. |
+| Blood oxygen (SpO₂) | Enables automatic oxygen sensing on supported rings. |
+| PPG sampler | Collects optical pulse data. The app does not calculate a cardiovascular age score from it. |
+
+Check the rows marked **Pending**. **Discard changes** leaves the ring untouched. **Apply changes** authenticates, checks the current modes and writes only the requested differences. The app reads each changed mode back before continuing. A failed operation can leave earlier changes in place. Read the ring again before retrying. Enabling more sensors can reduce battery life. Firmware support and the availability of recorded data vary.
 
 ## Why are some cover pages missing?
 
@@ -87,7 +106,15 @@ Daytime heart rate alone is enough for **Heart rate**. **Vitals** needs one of t
 
 ## Routes integration
 
-Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes/releases/latest) and Oura 0.3.0 or later on the same phone. Allow Documents access in both apps. Sharing is manual.
+### Automatic workout heart rate
+
+Install [Routes for Sailfish OS](https://github.com/miskahm/harbour-routes) 0.5.1 or later and Oura 0.7.0 on the same phone. Starting a workout requests live heart rate automatically. Routes holds its session bus name during active recording and asks Sailjail to start Oura. If automatic launch is unavailable, open Oura before recording. Keep Oura open or minimized and the paired phone nearby. Pausing, finishing or exiting Routes releases the name and stops workout HR. **Stop workout HR** in Today opts out until the next resume. The session bus reveals that recording is active. No GPS, keys or BPM are sent through this signal.
+
+Oura stores valid workout readings privately and includes them in the hourly chart. Spot checks and workout readings stay out of nightly RHR. This uses the live optical stream. Motion can cause gaps and long sessions use more battery. After ten seconds without a reading, Oura clears the live number. If the stream goes quiet it reconnects. A one-hour session limit also triggers reconnection during longer activities. See [heart rate implementation and verification](HEART_RATE.md).
+
+### Manual summary sharing
+
+For the separate summary exchange, allow Documents access in both apps. This feature works with Oura 0.3.0 or later.
 
 1. In Routes, choose **Oura → Share workouts**. Open **Routes** at the bottom of the Oura dashboard to see the sport, date, start time, duration and distance. Workouts stay separate from ring totals.
 2. In Oura, sync your ring and choose **Routes → Share ring data**. In Routes, open **Oura** to see available steps, active calories and sleep scores. Demo data cannot be shared.
@@ -148,8 +175,8 @@ Run `tests/smoke.sh` on the host. After installation, run `tests/phone-backend.s
 ### Install on device
 
 ```sh
-rpm_file=harbour-oura-0.6.5-1.aarch64.rpm
-scp "dist/$rpm_file" root@phone:/tmp/
+rpm_file=harbour-oura-0.7.0-1.aarch64.rpm
+scp -O "dist/$rpm_file" root@phone:/tmp/
 ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 ```
 
@@ -157,9 +184,13 @@ ssh root@phone "rpm -Uvh /tmp/$rpm_file"
 
 On Sailfish, run `/usr/bin/harbour-oura --oura-helper version` to check the backend. On a development host, `./build-helper.sh --host` builds `backend/target/release/oura-sailfish-helper`, which accepts commands directly.
 
-Available commands are `version`, `scan`, `info`, `pair`, `sync`, `summary`, `hourly-hr` and `live-hr`. Each returns a JSON success or error object, except `live-hr`, which streams newline-delimited JSON.
+Available commands are `version`, `scan`, `info`, `features`, `pair`, `sync`, `summary`, `hourly-hr`, `live-hr` and `workout-hr`. The two streaming commands emit newline-delimited JSON. The others return one JSON success or error object.
+
+The authenticated `features` command is read-only unless supplied with `--changes`, a JSON object mapping decimal feature IDs to 0 (off) or 1 (automatic). The IDs are 2 (daytime), 8 (resting), 11 (step motion), 3 (exercise), 4 (SpO₂) and 13 (PPG). Use the Settings screen to review dependent changes together.
 
 ## QA harness & Sailfish gotchas
+
+Run `node tests/features.cjs` for switch dependencies, `tests/forget.sh` for controller behavior on a private bus and `cargo test --locked --workspace` in `backend/` for the BLE protocol, readback and history tests.
 
 Run `tests/phone-screenshots.sh root@phone` to capture the installed UI in an isolated demo session. It supplies synthetic tags and workouts, renders only the app pages and writes PNGs to a temporary host folder. Inspect the results before replacing the images in `screenshots/`.
 
@@ -174,7 +205,7 @@ Two Qt 5.6 / Silica behaviours this harness exists to catch:
 1. **A sized `Loader` resizes its loaded item to the loader's own size**, clobbering any `width: parent…` binding on the item. Dialog content therefore lives in a `Loader` with `anchors.left/right` + `anchors.leftMargin/rightMargin: Theme.horizontalPageMargin`, and the inner `Column` has **no** width binding (the Loader sizes it). A full-width `anchors.fill` Loader pushes content 46 px past the right screen edge. See the `pairDlg` / `forgetDlg` comments in `qml/pages/`.
 2. **Headless testing has no frame callbacks, so `XAnimator` never progresses** and animated page/dialog transitions stick forever (`PropertyAnimation` is fine). On a real device this does not happen. The QA harness works around it by opening dialogs with `open(false, PageStackAction.Immediate)` and popping pages with `PageStackAction.Immediate`, and it checks `status` (not `visible`) because animated-loader artifacts report `visible=false` for active pages.
 
-Also note: Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geometry audits must map all four corners and take min/max — `mapToItem(root, 0, 0)` on a rotated item returns the visual right edge, not the left.
+Silica's `PanelBackground` uses `rotation: 180` (`Dock.Top`), so geometry audits must map all four corners and take min/max — `mapToItem(root, 0, 0)` on a rotated item returns the visual right edge, not the left.
 
 ## Reconnecting after a ring reset
 

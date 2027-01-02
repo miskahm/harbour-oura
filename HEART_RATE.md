@@ -1,0 +1,27 @@
+# Heart rate on Sailfish
+
+## Which clock controls each number?
+
+| Source | Timing | How the app uses it |
+| --- | --- | --- |
+| Daytime green LED (`0x80`) | The ring schedules measurements. [Oura describes one minute every five minutes under favorable conditions](https://support.ouraring.com/hc/en-us/articles/4410656562579-Heart-Rate-Graph). | Decode the 11-bit interval, require quality 1 and 300–2000 ms, then use integer 60000 / interval. Gaps remain gaps. |
+| Overnight (`0x5d`) | Each pair is an average BPM and RMSSD. The [decoder](backend/third_party/open_oura/crates/oura-protocol/src/events.rs) assigns five minutes. The packet body carries no explicit spacing. | Place the last pair at the packet timestamp and work backwards. Use the lowest positive interval average in the sleep window for RHR. |
+| Live (`0x2f/0x28`) | Bluetooth notifications during a requested session. | Require validity 1. Hide the last number after ten seconds without a new sample. Save spot checks and workout samples separately. |
+| Hourly chart | Local clock hours | Combine accepted daytime estimates, overnight averages and workout samples. The band is the 5th–95th percentile, with a median. Dense streams contribute more samples. |
+| Sync | Launch, return after the cooldown, hourly while open or manual | Transfer stored events. No five-minute phone timer drives the LEDs. |
+
+[Official RHR reporting](https://support.ouraring.com/hc/en-us/articles/360025588793-Resting-Heart-Rate) describes ten-minute values. That alone cannot establish the ring packet cadence. The Sailfish [Vitals baseline](backend/third_party/open_health/crates/oura-summary/src/lib.rs) uses an exponential moving average of prior available values. The [sleep score](backend/third_party/open_health/crates/oura-summary/src/sleep_score.rs) separately compares RHR with the mean and spread of at least three earlier main sleep windows of three hours or longer. Neither implementation establishes equivalence to Oura Readiness.
+
+## Raw interval validation
+
+The `0x60` payload packs six 11-bit intervals and amplitudes into fourteen bytes. The decoder test exercises all 2,048 interval patterns in each slot using a separate encoder. This proves internal consistency only. Changing the bottom three bits moves the interval by at most 7 ms. For a 1000 ms interval that is less than half a BPM. A 1000 ms interval cannot become a 500 ms interval from that uncertainty alone. Packet alignment, high bits, signal artifacts and invalid beats still need independent checks.
+
+Raw intervals have no per-beat quality bit. They stay out of displayed BPM and nightly RHR. The existing sleep staging and sleep-window logic can still use them as supporting evidence. The test dataset contained daytime packets but no overnight averages or raw packets. The daytime byte comparison tests stored decoding consistency, not physiological accuracy.
+
+After overnight data is available, run `python3 tools/hr_audit.py /path/to/oura.db` where the database resides. It opens SQLite read-only and prints aggregates. For raw packets it compares summed intervals with adjacent timestamp deltas under an end-stamp hypothesis. Gaps and packet boundaries can invalidate that assumption. Check uninterrupted windows against synchronized green estimates, overnight averages and an independently timed reference before promoting raw BPM. Compare `0x5d` packet spacing against the number of packed pairs across several complete nights before changing the five-minute assumption.
+
+## Workout behavior
+
+[Oura distinguishes live checks](https://support.ouraring.com/hc/en-us/articles/4410651298963-Live-Heart-Rate) from [activity measurements](https://support.ouraring.com/hc/en-us/articles/6321008135699-Activity-Heart-Rate). The [upstream feature notes](https://github.com/Th0rgal/open_oura/blob/main/docs/ring-features.md) describe the step-motion dependency. Check both modes on your own ring before changing them. The library has start/stop commands, but the exercise traces are inferred frequency peaks. We do not present those peaks as verified BPM. Only an explicit change from Ring features or the CLI alters the exercise setting.
+
+Routes requests [D-Bus activation](https://docs.sailfishos.org/Reference/Core_Areas_and_APIs/Apps_and_MW/Lipstick/Launchers/). Oura watches ownership of the Routes session name. A manual stop suppresses retries until Routes drops and reacquires the name. The controller checks every ten seconds while recording, defers during other ring work, and retries on failure. After 75 seconds without a first result or 45 seconds without another result it ends the helper. Before streaming, the helper reads the current daytime mode. Normal termination requests that same mode and unsubscribes. A hung helper has a three-second shutdown deadline. The live protocol can miss beats during motion, acquisition and reconnection. Workout monitoring requires a running Oura process and Bluetooth range. Phone-free native exercise recording remains unverified.

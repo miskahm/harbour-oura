@@ -1,6 +1,7 @@
 #ifndef OURACONTROLLER_H
-#include <QCoreApplication>
 #define OURACONTROLLER_H
+
+#include <QCoreApplication>
 
 #include <QObject>
 #include <QVariantMap>
@@ -8,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <QTimer>
 #include <functional>
 
 class QJsonObject;
@@ -44,6 +46,7 @@ class OuraController : public QObject
     Q_PROPERTY(QString ringAddress READ ringAddress NOTIFY ringAddressChanged)
     Q_PROPERTY(QString ringName READ ringName NOTIFY ringNameChanged)
     Q_PROPERTY(int hourlyDays READ hourlyDays NOTIFY hourlyDaysChanged)
+    Q_PROPERTY(bool workoutActive READ workoutActive NOTIFY workoutActiveChanged)
     Q_PROPERTY(bool liveActive READ liveActive NOTIFY liveActiveChanged)
     Q_PROPERTY(int liveBpm READ liveBpm NOTIFY liveBpmChanged)
     Q_PROPERTY(int liveIbiMs READ liveIbiMs NOTIFY liveIbiMsChanged)
@@ -75,6 +78,7 @@ public:
     QString ringAddress() const { return m_ringAddress; }
     QString ringName() const { return m_ringName; }
     int hourlyDays() const { return m_hourlyDays; }
+    bool workoutActive() const { return m_workoutActive; }
     bool liveActive() const { return m_liveActive; }
     int liveBpm() const { return m_liveBpm; }
     int liveIbiMs() const { return m_liveIbiMs; }
@@ -100,6 +104,7 @@ public slots:
     void scanRings();
     void pairRing(const QString &address, const QString &name);
     void refreshInfo();
+    void configureFeatures(const QVariantMap &changes);
     void syncNow();
     bool syncIfDue();
     void setAutoSync(bool enabled);
@@ -121,6 +126,7 @@ public slots:
 
 signals:
     void setupRequested();
+    void featuresRead(const QVariantMap &modes);
     void busyChanged();
     void busyTextChanged();
     void errorTextChanged();
@@ -141,6 +147,7 @@ signals:
     void ringAddressChanged();
     void ringNameChanged();
     void hourlyDaysChanged();
+    void workoutActiveChanged();
     void liveActiveChanged();
     void liveBpmChanged();
     void liveIbiMsChanged();
@@ -221,6 +228,13 @@ private:
     QString m_ringName;
     int m_hourlyDays = 7;
 
+    void setWorkoutActive(bool active);
+    void tryWorkout();
+    void endStream();
+    bool m_workoutActive = false;
+    bool m_workoutStream = false;
+    QTimer m_retry, m_stale, m_watchdog, m_forceStop;
+
     // Live HR state
     bool m_liveActive = false;
     int m_liveBpm = 0;
@@ -231,7 +245,7 @@ private:
     QProcess *m_process = nullptr;      // current queued helper process
     HelperTask m_currentTask;
     QByteArray m_outBuf;
-    QByteArray m_errBuf;
+    bool m_outputOverflow = false;
     bool m_resultDelivered = false;
 
     // Live HR stream (separate from the queue)

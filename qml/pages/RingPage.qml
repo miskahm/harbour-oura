@@ -13,6 +13,7 @@ Page {
 
     // --- data ---------------------------------------------------------------
 
+    readonly property bool canConnect: !oura.demoMode && !oura.busy && !oura.liveActive && !oura.workoutActive
     property var ringInfo: Format.parseJson(oura.ringInfoJson)
     property var scanResults: Format.parseJson(oura.scanResultsJson)
     property var devices: Format.arr(scanResults.devices)
@@ -96,7 +97,7 @@ Page {
             Button {
                 width: parent.width
                 visible: !oura.ringAddress && !oura.demoMode
-                enabled: !oura.busy
+                enabled: page.canConnect
                 text: qsTr("Guided setup")
                 onClicked: pageStack.push(Qt.resolvedUrl("SetupPage.qml"))
             }
@@ -180,14 +181,14 @@ Page {
                 Button {
                     width: (scanButtons.width - scanButtons.spacing) / 2
                     text: qsTr("Scan")
-                    enabled: !oura.busy
+                    enabled: page.canConnect
                     onClicked: oura.scanRings()
                 }
 
                 Button {
                     width: (scanButtons.width - scanButtons.spacing) / 2
                     text: qsTr("Refresh info")
-                    enabled: !oura.busy && oura.ringAddress.length > 0
+                    enabled: page.canConnect && oura.ringAddress.length > 0
                     onClicked: oura.refreshInfo()
                 }
             }
@@ -195,7 +196,7 @@ Page {
             Button {
                 width: parent.width
                 text: qsTr("Sync now")
-                enabled: !oura.demoMode && !oura.liveActive && !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+                enabled: page.canConnect && oura.ringAddress.length > 0 && oura.hasKey
                 onClicked: oura.syncNow()
             }
 
@@ -345,7 +346,7 @@ Page {
                         Button {
                             width: (parent.width - parent.spacing) / 2
                             text: qsTr("Start 30 s")
-                            enabled: !oura.liveActive && oura.ringAddress.length > 0 && !oura.busy
+                            enabled: page.canConnect && oura.ringAddress.length > 0 && oura.hasKey
                             onClicked: oura.startLiveHr(30)
                         }
 
@@ -487,6 +488,8 @@ Page {
 
                 TextField {
                     id: keyField
+                    enabled: page.canConnect
+                    echoMode: TextInput.Password
                     width: parent.width
                     label: qsTr("Auth key")
                     placeholderText: qsTr("32 hex characters")
@@ -497,7 +500,7 @@ Page {
 
                 Button {
                     text: qsTr("Save key")
-                    enabled: keyField.text.length > 0
+                    enabled: page.canConnect && keyField.text.length > 0
                     onClicked: page.saveKey()
                 }
             }

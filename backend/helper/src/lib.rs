@@ -53,6 +53,7 @@ async fn run(args: Vec<String>) -> i32 {
     };
 
     if let Command::LiveHr {
+        workout,
         address,
         key_file,
         db,
@@ -63,7 +64,7 @@ async fn run(args: Vec<String>) -> i32 {
         // live-hr streams NDJSON: runtime failures become a
         // {"type":"error",...} line and exit 1 — never an envelope printed on
         // top of a possibly partial stream.
-        match cmds::live_hr(&address, &key_file, &db, seconds, timeout).await {
+        match cmds::live_hr(&address, &key_file, &db, seconds, timeout, workout).await {
             Ok(()) => 0,
             Err(e) => {
                 let _ = cmds::ndjson_line(&json!({
@@ -86,6 +87,12 @@ async fn run(args: Vec<String>) -> i32 {
             }
         }
     }
+}
+
+// Called before Qt initialization, in the private --oura-helper child process.
+#[no_mangle]
+pub extern "C" fn oura_helper_main() -> i32 {
+    cli_main(2)
 }
 
 #[cfg(test)]
@@ -115,10 +122,4 @@ mod tests {
         assert_eq!(env["ok"], json!(false));
         assert_eq!(env["error"]["code"], json!("bad_args"));
     }
-}
-
-// Called before Qt initialization, in the private --oura-helper child process.
-#[no_mangle]
-pub extern "C" fn oura_helper_main() -> i32 {
-    cli_main(2)
 }

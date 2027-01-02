@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <cassert>
 #include <QTimer>
+#include <QtDBus/QtDBus>
 #include <cstdio>
 
 static void writeFixture(const QString &path, const QByteArray &bytes) {
@@ -22,6 +23,26 @@ int main(int argc, char **argv)
     const QString mode = app.arguments().at(1);
     if (mode == "--oura-helper") {
         const auto cmd = app.arguments().at(2);
+        if (cmd == "workout-hr" || cmd == "live-hr") {
+            puts(R"({"type":"sample","bpm":81,"ibi_ms":733})");
+            fflush(stdout);
+            return app.exec();
+        }
+        if (cmd == "features") {
+            if (qEnvironmentVariableIsSet("OURA_TEST_FAIL")) {
+                puts(R"({"ok":false,"error":{"message":"refused"}})");
+                return 1;
+            }
+            const auto idx = app.arguments().indexOf("--changes");
+            if (idx >= 0) {
+                const auto changes = QJsonDocument::fromJson(app.arguments().at(idx+1).toUtf8()).object();
+                assert(changes.size() == 2 && changes.value("11").toInt() == 1 && changes.value("3").toInt() == 1);
+                puts(R"({"ok":true,"data":{"modes":{"11":1,"3":1}}})");
+            } else {
+                puts(R"({"ok":true,"data":{"modes":{"11":0,"3":0}}})");
+            }
+            return 0;
+        }
         if (cmd == "sync") {
             if (qEnvironmentVariableIsSet("OURA_TEST_FAIL")) {
                 puts(R"({"ok":false,"error":{"code":"timeout","message":"offline"}})");
@@ -36,6 +57,36 @@ int main(int argc, char **argv)
         }
         assert(cmd == "scan");
         puts(R"({"ok":true,"data":{"devices":[{"id":"hci1/dev_00_00_00_00_00_01","name":"QA Ring","rssi":-70}]}})");
+        return 0;
+    }
+    if (mode == "workout") {
+        using C = OuraController;
+        writeFixture(C::settingsPath(), R"({"ringAddress":"synthetic","autoSync":false})");
+        writeFixture(C::keyPath(), QByteArray(32, '0'));
+        auto bus = QDBusConnection::sessionBus();
+        const QString name = "harbour-routes.harbour-routes";
+        auto until = [](std::function<bool()> done) {
+            QElapsedTimer clock;
+            clock.start();
+            while (!done() && clock.elapsed() < 3000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+            assert(done());
+        };
+        assert(bus.registerService(name));
+        C c;
+        c.initialize();
+        until([&] { return c.workoutActive() && c.liveActive() && c.liveBpm() == 81; });
+        assert(bus.unregisterService(name));
+        until([&] { return !c.workoutActive() && !c.liveActive(); });
+        assert(bus.registerService(name));
+        until([&] { return c.workoutActive() && c.liveActive() && c.liveBpm() == 81; });
+        c.stopLiveHr();
+        until([&] { return !c.liveActive() && !c.workoutActive(); });
+        assert(bus.unregisterService(name));
+        c.setDemoMode(true);
+        assert(bus.registerService(name));
+        QCoreApplication::processEvents();
+        assert(!c.workoutActive() && !c.liveActive());
         return 0;
     }
     if (mode == "scheduler") {
@@ -62,6 +113,20 @@ int main(int argc, char **argv)
             loop.exec();
             assert(!c.busy());
         };
+        QVariantMap modes;
+        QObject::connect(&c, &C::featuresRead, &c, [&](const QVariantMap &data) { modes = data; });
+        c.configureFeatures({});
+        waitIdle();
+        assert(modes.size() == 2 && modes.value("3").toInt() == 0);
+        const QVariantMap enable = {{"11", 1}, {"3", 1}};
+        c.configureFeatures(enable);
+        waitIdle();
+        assert(modes == enable && c.infoText().contains("verified"));
+        qputenv("OURA_TEST_FAIL", "1");
+        c.configureFeatures({{"3", 0}});
+        waitIdle();
+        assert(modes.isEmpty() && c.errorText().contains("Read the ring again"));
+        qunsetenv("OURA_TEST_FAIL");
         c.refreshSummary();
         assert(c.syncIfDue() && c.busy() && !c.syncIfDue());
         waitIdle();

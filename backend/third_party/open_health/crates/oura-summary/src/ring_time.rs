@@ -172,52 +172,55 @@ fn anchor_source(tag: u8, value: &Value) -> &'static str {
     }
 }
 
-impl RingClock {
-    pub fn from_events(events: &[(i64, u8, String, i64)]) -> Self {
-        let mut epochs: Vec<Epoch> = Vec::new();
-        // Store::decoded_events preserves `(captured_unix, insertion id)` order.
-        // The id tie-breaker matters: a full-history drain inserts thousands of
-        // events in the same second, including the backward jump at a reboot.
-        for (ds, tag, json, captured) in events {
-            match epochs.last_mut() {
-                Some(e) if *ds >= e.max_ds - RESET_SLACK_DS => {
-                    if *ds >= e.max_ds {
-                        e.max_ds = *ds;
-                        e.fallback_anchor_unix = *captured;
-                    }
-                    e.min_ds = e.min_ds.min(*ds);
-                    e.capture_min = e.capture_min.min(*captured);
-                    e.capture_max = e.capture_max.max(*captured);
+/// Consume in capture order, including ordinary events that locate boot boundaries.
+#[derive(Default)]
+pub(crate) struct ClockBuilder(Vec<Epoch>);
+
+impl ClockBuilder {
+    pub fn push(&mut self, ds: i64, tag: u8, json: &str, captured: i64) {
+        let epochs = &mut self.0;
+        match epochs.last_mut() {
+            Some(e) if ds >= e.max_ds - RESET_SLACK_DS => {
+                if ds >= e.max_ds {
+                    e.max_ds = ds;
+                    e.fallback_anchor_unix = captured;
                 }
-                _ => epochs.push(Epoch {
-                    min_ds: *ds,
-                    max_ds: *ds,
-                    capture_min: *captured,
-                    capture_max: *captured,
-                    fallback_anchor_unix: *captured,
-                    anchors: Vec::new(),
-                    ring_anchors: Vec::new(),
-                    anchor_sources: Vec::new(),
-                    boots: Vec::new(),
-                }),
+                e.min_ds = e.min_ds.min(ds);
+                e.capture_min = e.capture_min.min(captured);
+                e.capture_max = e.capture_max.max(captured);
             }
-            if *tag == 0x41 {
-                epochs.last_mut().unwrap().boots.push(*ds);
-            }
-            if matches!(*tag, 0x42 | 0x85) {
-                if let Ok(value) = serde_json::from_str::<Value>(json) {
-                    if let Some(unix) = value["unix_time"].as_i64() {
-                        let e = epochs.last_mut().unwrap();
-                        let src = anchor_source(*tag, &value);
-                        e.anchors.push((*ds, unix));
-                        if src != "phone" {
-                            e.ring_anchors.push((*ds, unix));
-                        }
-                        e.anchor_sources.push(src);
+            _ => epochs.push(Epoch {
+                min_ds: ds,
+                max_ds: ds,
+                capture_min: captured,
+                capture_max: captured,
+                fallback_anchor_unix: captured,
+                anchors: Vec::new(),
+                ring_anchors: Vec::new(),
+                anchor_sources: Vec::new(),
+                boots: Vec::new(),
+            }),
+        }
+        if tag == 0x41 {
+            epochs.last_mut().unwrap().boots.push(ds);
+        }
+        if matches!(tag, 0x42 | 0x85) {
+            if let Ok(value) = serde_json::from_str::<Value>(json) {
+                if let Some(unix) = value["unix_time"].as_i64() {
+                    let e = epochs.last_mut().unwrap();
+                    let src = anchor_source(tag, &value);
+                    e.anchors.push((ds, unix));
+                    if src != "phone" {
+                        e.ring_anchors.push((ds, unix));
                     }
+                    e.anchor_sources.push(src);
                 }
             }
         }
+    }
+
+    pub fn finish(self) -> RingClock {
+        let mut epochs = self.0;
         for epoch in &mut epochs {
             epoch.anchors.sort_unstable();
             epoch.ring_anchors.sort_unstable();
@@ -234,10 +237,20 @@ impl RingClock {
             .collect::<Vec<_>>();
         anchor_offsets_ds.sort_unstable();
         anchor_offsets_ds.dedup_by_key(|(offset, _)| *offset);
-        Self {
+        RingClock {
             epochs,
             anchor_offsets_ds,
         }
+    }
+}
+
+impl RingClock {
+    pub fn from_events(events: &[(i64, u8, String, i64)]) -> Self {
+        let mut clock = ClockBuilder::default();
+        for (ds, tag, json, captured) in events {
+            clock.push(*ds, *tag, json, *captured);
+        }
+        clock.finish()
     }
 
     pub fn unix_s(&self, ds: i64, captured_unix: i64) -> f64 {

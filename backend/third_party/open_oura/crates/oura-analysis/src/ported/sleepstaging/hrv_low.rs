@@ -324,7 +324,7 @@ pub fn window_hrv_features(
     }
 
     let (a, b) = (&nni[..n - 1], &nni[1..]);
-    let sqrt2 = 1.4142135623730951f64 as f32;
+    let sqrt2 = std::f32::consts::SQRT_2;
     let x1: Vec<f32> = a.iter().zip(b).map(|(&p, &q)| (p - q) / sqrt2).collect();
     let xsum: Vec<f32> = a.iter().zip(b).map(|(&p, &q)| (p + q) / sqrt2).collect();
     let csi = t::std(&xsum, true) / t::std(&x1, true);

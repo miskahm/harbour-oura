@@ -9,6 +9,7 @@ Item {
     height: 713
     property string summaryJson: "{}"
     property string hourlyHrJson: "{}"
+    property bool workoutActive: false
     property bool liveActive: false
     property int liveBpm: 0
     property bool busy: false
@@ -24,6 +25,7 @@ Item {
     property double batteryTime: 0
     property double lastSync: 0
     property int maxHeartRate: 0
+    function startLiveHr(seconds) { liveActive = seconds === 30 }
     property int failures: 0
 
     CoverPage { id: card; anchors.fill: parent }
@@ -60,7 +62,7 @@ Item {
         check(!card.summaryEmpty && card.slide === 3 && card.heartValue() === "73", "live only")
         liveBpm = 0
         hourlyHrJson = '{"latest":{"bpm":58},"hours":[null]}'
-        check(!card.summaryEmpty && card.heartValue() === "58" && card.heartMeta() !== "live", "latest only")
+        check(!card.summaryEmpty && card.heartValue() === "—", "hide old BPM while acquiring")
         liveActive = false
         hourlyHrJson = "{}"
         summaryJson = '{"activity_daily":{"2026-01-01":{"steps":20,"active_kcal":10,"total_kcal":90}}}'
@@ -85,6 +87,9 @@ Item {
         ringAddress = "demo"
         hasKey = true
         check(card.canSync && !card.showBattery, "paired without reading")
+        card.measure()
+        check(liveActive && card.slide === 3 && !card.canSync, "cover measurement")
+        liveActive = false
         ringBattery = 0
         check(card.showBattery && card.staleBattery, "zero charge, unknown age")
         ringBattery = 101

@@ -732,22 +732,27 @@ impl<T: Transport> OuraClient<T> {
     /// Read a feature's status (mode/state/subscription).
     pub async fn feature_status(&self, feature_id: u8) -> Result<FeatureStatus> {
         let packets = self
-            .request(&protocol::req_feature_status(feature_id))
+            .request_until(&protocol::req_feature_status(feature_id), |p| {
+                FeatureStatus::parse(p).is_some_and(|s| s.feature == feature_id)
+            })
             .await?;
         packets
             .iter()
-            .find_map(FeatureStatus::parse)
+            .filter_map(FeatureStatus::parse)
+            .find(|s| s.feature == feature_id)
             .ok_or_else(|| Error::Protocol("no feature-status response".into()))
     }
 
     /// Set a feature's mode (e.g. `feature_mode::AUTOMATIC` to enable measurement).
     pub async fn set_feature_mode(&self, feature_id: u8, mode: u8) -> Result<()> {
         let packets = self
-            .request(&protocol::req_set_feature_mode(feature_id, mode))
+            .request_until(&protocol::req_set_feature_mode(feature_id, mode), |p| {
+                p.ext_tag() == Some(0x23) && p.payload.get(1) == Some(&feature_id)
+            })
             .await?;
         match packets
             .iter()
-            .find(|p| p.ext_tag() == Some(0x23))
+            .find(|p| p.ext_tag() == Some(0x23) && p.payload.get(1) == Some(&feature_id))
             .and_then(|p| p.payload.get(2).copied())
         {
             Some(0x00) => Ok(()),
@@ -810,21 +815,47 @@ impl<T: Transport> OuraClient<T> {
         out
     }
 
-    /// Set capture features to off (0) or automatic (1) and return the modes read back. Other modes
-    /// and features outside [`protocol::CAPTURE_FEATURES`] are refused before anything is sent. Real
-    /// steps is written before the others: exercise heart rate depends on it.
+    /// Preflight the entire batch before writing. Verify each dependency before
+    /// attempting the next change, including the reverse order when disabling.
     pub async fn set_capture_modes(&self, changes: &[(u8, u8)]) -> Result<Vec<CaptureFeature>> {
-        for &(id, mode) in changes {
-            if mode > 1 || !protocol::CAPTURE_FEATURES.iter().any(|f| f.0 == id) {
-                return Err(Error::Protocol(format!("refused capture change: feature {id:#04x} mode {mode}")));
+        let mut ordered = changes.to_vec();
+        for (i, &(id, mode)) in changes.iter().enumerate() {
+            if mode > 1 || !protocol::CAPTURE_FEATURES.iter().any(|f| f.0 == id)
+                || changes[..i].iter().any(|c| c.0 == id)
+            {
+                return Err(Error::Protocol(format!("invalid capture change for feature {id:#04x}")));
             }
         }
-        let mut ordered = changes.to_vec();
-        ordered.sort_by_key(|&(id, _)| (id != feature::REAL_STEPS, id));
-        for (id, mode) in ordered {
-            self.set_feature_mode(id, mode).await?;
+        let mut features = self.capture_features().await;
+        let current = |id| features.iter().find(|f| f.id == id).and_then(|f| f.mode);
+        let target = |id| changes.iter().find(|c| c.0 == id).map(|c| c.1).or_else(|| current(id));
+        for &(id, _) in changes {
+            if !matches!(current(id), Some(0 | 1)) {
+                return Err(Error::Protocol(format!("feature {id:#04x} is busy or unavailable")));
+            }
         }
-        Ok(self.capture_features().await)
+        if (changes.contains(&(feature::EXERCISE_HR, 1)) && target(feature::REAL_STEPS) != Some(1))
+            || (changes.contains(&(feature::REAL_STEPS, 0)) && target(feature::EXERCISE_HR) != Some(0))
+        {
+            return Err(Error::Protocol("Exercise heart rate requires step motion".into()));
+        }
+        ordered.retain(|&(id, mode)| current(id) != Some(mode));
+        ordered.sort_by_key(|&(id, mode)| match (id, mode) {
+            (feature::REAL_STEPS, 1) | (feature::EXERCISE_HR, 0) => 0,
+            _ => 1,
+        });
+        for (id, mode) in ordered {
+            let item = features.iter_mut().find(|f| f.id == id)
+                .ok_or_else(|| Error::Protocol("unknown feature".into()))?;
+            self.set_feature_mode(id, mode).await.map_err(|e|
+                Error::Protocol(format!("Could not change {} ({e})", item.name)))?;
+            let actual = self.feature_status(id).await?.mode;
+            if actual != mode {
+                return Err(Error::Protocol(format!("Ring did not confirm {}", item.name)));
+            }
+            item.mode = Some(actual);
+        }
+        Ok(features)
     }
 
     /// Arm a user-started workout: read the exercise heart rate mode, write
@@ -922,7 +953,7 @@ impl<T: Transport> OuraClient<T> {
 
     /// Stream live heart rate, invoking `on_sample` for each valid beat for up to
     /// `duration`. The ring must be worn for samples to appear. Restores
-    /// `AUTOMATIC` mode and clears the live subscription on exit.
+    /// the previous daytime mode and clears the live subscription on exit.
     ///
     /// Sends the HR burst of open_ring §6.7: stream registration
     /// (`16 01 02`, `1c 01 bf`), then daytime HR `CONNECTED_LIVE` plus subscription
@@ -933,16 +964,34 @@ impl<T: Transport> OuraClient<T> {
         &self,
         duration: Duration,
         debug: bool,
-        mut on_sample: F,
+        on_sample: F,
     ) -> Result<()>
     where
         F: FnMut(HeartRateSample),
     {
+        self.live_heart_rate_until(duration, debug, on_sample, std::future::pending()).await
+    }
+
+    /// Cancellation still restores the original mode and clears the subscription.
+    pub async fn live_heart_rate_until<F>(
+        &self,
+        duration: Duration,
+        debug: bool,
+        mut on_sample: F,
+        stop: impl std::future::Future<Output = ()>,
+    ) -> Result<()>
+    where
+        F: FnMut(HeartRateSample),
+    {
+        let previous = self.feature_status(feature::DAYTIME_HR).await?.mode;
+        if previous > feature_mode::AUTOMATIC {
+            return Err(Error::Protocol("Daytime heart rate is busy".into()));
+        }
         let mut rx = self.transport.subscribe();
         // Drain backlog.
         while rx.try_recv().is_ok() {}
 
-        let stream_result: Result<()> = async {
+        let stream = async {
             self.transport
                 .write(&protocol::req_stream_subscribe(0x02))
                 .await?;
@@ -978,15 +1027,18 @@ impl<T: Transport> OuraClient<T> {
                 }
             }
             Ok(())
-        }
-        .await;
+        };
+        let stream_result = tokio::select! {
+            result = stream => result,
+            () = stop => Ok(()),
+        };
 
-        // Best-effort restore: automatic measuring, no live subscription, even on error.
-        let _ = self
+        // Restore the user’s daytime setting even after cancellation.
+        let restored = self
             .transport
             .write(&protocol::req_set_feature_mode(
                 feature::DAYTIME_HR,
-                feature_mode::AUTOMATIC,
+                previous,
             ))
             .await;
         let _ = self
@@ -996,6 +1048,7 @@ impl<T: Transport> OuraClient<T> {
                 protocol::subscription_mode::OFF,
             ))
             .await;
+        restored?;
         stream_result
     }
 
@@ -1186,7 +1239,8 @@ mod tests {
 
     #[tokio::test]
     async fn capture_modes_write_real_steps_first_and_refuse_others() {
-        let mock = MockTransport::new();
+        let mut mock = MockTransport::new();
+        mock.echo_modes = true;
         for id in ["02", "0b", "03", "04", "08", "0d"] {
             mock.on(&format!("2f0220{id}"), &[&format!("2f0621{id}00000000")]);
         }
@@ -1195,9 +1249,32 @@ mod tests {
         let client = OuraClient::new(mock).with_quiet(Duration::from_millis(20));
         client.set_capture_modes(&[(0x03, 1), (0x0b, 1)]).await.unwrap();
         let writes: Vec<String> = client.transport().writes().iter().map(hex::encode).collect();
-        assert_eq!(&writes[..2], ["2f03220b01", "2f03220301"]);
+        assert_eq!(&writes[6..], ["2f03220b01", "2f02200b", "2f03220301", "2f022003"]);
+        client.transport().on("2f03220300", &["2f03230300"]);
+        client.transport().on("2f03220b00", &["2f03230b00"]);
+        assert!(client.set_capture_modes(&[(11, 0)]).await.is_err());
+        client.set_capture_modes(&[(11, 0), (3, 0)]).await.unwrap();
+        let writes: Vec<_> = client.transport().writes().iter().map(hex::encode).collect();
+        assert_eq!(&writes[writes.len()-4..], ["2f03220300", "2f022003", "2f03220b00", "2f02200b"]);
+        assert!(client.set_capture_modes(&[(3, 1)]).await.is_err());
+        assert!(client.set_capture_modes(&[(4, 0), (4, 1)]).await.is_err());
         assert!(client.set_capture_modes(&[(0x03, 2)]).await.is_err());
         assert!(client.set_capture_modes(&[(0x12, 1)]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn unconfirmed_step_mode_blocks_exercise_and_unavailable_modes_are_read_only() {
+        let mock = MockTransport::new();
+        mock.on("2f02200b", &["2f06210b00000000"]);
+        mock.on("2f022003", &["2f06210300000000"]);
+        mock.on("2f022004", &["2f06210402000000"]);
+        mock.on("2f03220b01", &["2f03230b00"]);
+        let client = OuraClient::new(mock).with_quiet(Duration::from_millis(2));
+        assert!(client.set_capture_modes(&[(4, 1)]).await.is_err());
+        assert!(client.set_capture_modes(&[(13, 1)]).await.is_err());
+        assert!(client.set_capture_modes(&[(11, 1), (3, 1)]).await.is_err());
+        let writes: Vec<_> = client.transport().writes().iter().filter(|w| w[2] == 0x22).map(hex::encode).collect();
+        assert_eq!(writes, ["2f03220b01"]);
     }
 
     #[tokio::test]
@@ -1251,6 +1328,7 @@ mod tests {
         // Frames after the burst: a valid 733 ms
         // beat (-> 81 bpm), then one the ring flags with validity 2, which is dropped.
         let mock = MockTransport::new();
+        mock.on("2f022002", &["2f06210201000000"]);
         mock.on("2f03220203", &["2f03230200"]);
         mock.on(
             "2f03260202",
@@ -1275,8 +1353,19 @@ mod tests {
             .collect();
         assert_eq!(
             writes,
-            ["160102", "1c01bf", "2f03220203", "2f03260202", "2f03220201", "2f03260200"]
+            ["2f022002", "160102", "1c01bf", "2f03220203", "2f03260202", "2f03220201", "2f03260200"]
         );
+    }
+
+    #[tokio::test]
+    async fn cancelled_workout_restores_off_and_unsubscribes() {
+        let mock = MockTransport::new();
+        mock.on("2f022002", &["2f06210301000000", "2f06210200000000"]);
+        let client = OuraClient::new(mock);
+        client.live_heart_rate_until(Duration::from_secs(3600), false, |_| {},
+            tokio::time::sleep(Duration::from_millis(10))).await.unwrap();
+        let writes: Vec<_> = client.transport().writes().iter().map(hex::encode).collect();
+        assert_eq!(&writes[writes.len()-2..], ["2f03220200", "2f03260200"]);
     }
 
     #[tokio::test]

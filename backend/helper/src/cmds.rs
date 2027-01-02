@@ -35,6 +35,8 @@ pub async fn run(cmd: Command) -> Result<Value, HelperError> {
             key_file,
             timeout,
         } => info(&address, &key_file, timeout).await,
+        Command::Features { address, key_file, changes, timeout } =>
+            features(&address, key_file, &changes, timeout).await,
         Command::Pair {
             address,
             key_file,
@@ -136,7 +138,14 @@ async fn info(
             }
         }
 
+        let mut modes = serde_json::Map::new();
+        if authenticated {
+            for feature in client.capture_features().await {
+                modes.insert(feature.name.to_string(), json!(feature.mode));
+            }
+        }
         Ok(json!({
+            "capture_modes": modes,
             "firmware": dev.firmware_version,
             "api_version": dev.api_version,
             "bt_stack_version": dev.bt_stack_version,
@@ -154,6 +163,28 @@ async fn info(
     }
     .await;
     // Always disconnect, on every path.
+    let _ = client.transport().disconnect().await;
+    result.map_err(|e| classify(e, Code::BleError))
+}
+
+/// No writes unless the caller supplied an explicit, validated change set.
+async fn features(
+    address: &str,
+    key_file: PathBuf,
+    changes: &[(u8, u8)],
+    timeout: u64,
+) -> Result<Value, HelperError> {
+    let key = keys::load_key(&Some(key_file))?
+        .ok_or_else(|| HelperError::new(Code::AuthError, "Pair your ring first"))?;
+    let client = connect_client(address, timeout).await?;
+    let result: Result<Value> = async {
+        client.authenticate(&key).await.context("authenticating")?;
+        let features = client.set_capture_modes(changes).await?;
+        anyhow::ensure!(features.iter().any(|f| f.mode.is_some()), "No feature replies. Check your connection and retry.");
+        let modes: serde_json::Map<String, Value> = features.into_iter()
+            .map(|f| (f.id.to_string(), json!(f.mode))).collect();
+        Ok(json!({ "modes": modes }))
+    }.await;
     let _ = client.transport().disconnect().await;
     result.map_err(|e| classify(e, Code::BleError))
 }
@@ -210,12 +241,11 @@ async fn pair(address: &str, key_file: &Path, timeout: u64) -> Result<Value, Hel
             keys::load_key(&Some(key_file.to_path_buf()))?
                 .ok_or_else(|| HelperError::new(Code::IoError, format!("key file {} vanished", key_file.display())))?
         } else {
-            keys::generate_key()?
+            // Persist before installing. Never truncate a previously paired key.
+            let key = keys::generate_key()?;
+            keys::save_key(key_file, &key)?;
+            key
         };
-
-        // Persist the key before installing it, so a crash mid-pair never loses
-        // the only copy of a key that may already be live on the ring.
-        keys::save_key(key_file, &key)?;
 
         client
             .set_auth_key(&key)
@@ -444,6 +474,7 @@ pub async fn live_hr(
     db: &Option<PathBuf>,
     seconds: u64,
     timeout: u64,
+    workout: bool,
 ) -> Result<(), HelperError> {
     let client = connect_client(address, timeout).await?;
     let result: Result<()> = async {
@@ -471,11 +502,20 @@ pub async fn live_hr(
         };
 
         ndjson_line(&json!({ "type": "started", "serial": serial }))
-            .map_err(|e| HelperError::from(e))?;
+            .map_err(HelperError::from)?;
 
+        #[cfg(unix)]
+        let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        let stop = async {
+            #[cfg(unix)]
+            terminate.recv().await;
+            #[cfg(not(unix))]
+            std::future::pending::<()>().await;
+        };
+        let kind = if workout { "heart_rate_workout" } else { "heart_rate_live" };
         let mut count = 0u32;
         client
-            .live_heart_rate(Duration::from_secs(seconds), false, |s| {
+            .live_heart_rate_until(Duration::from_secs(seconds), false, |s| {
                 count += 1;
                 // Best effort: a dead stdout pipe must not panic the stream.
                 let _ = ndjson_line(&json!({
@@ -484,13 +524,13 @@ pub async fn live_hr(
                     "ibi_ms": s.ibi_ms,
                 }));
                 if let Some(store) = &store {
-                    let _ = store.insert_reading(&serial, "heart_rate_live", s.bpm as f64, "bpm");
+                    let _ = store.insert_reading(&serial, kind, s.bpm as f64, "bpm");
                 }
-            })
+            }, stop)
             .await?;
 
         ndjson_line(&json!({ "type": "done", "samples": count }))
-            .map_err(|e| HelperError::from(e))?;
+            .map_err(HelperError::from)?;
         Ok(())
     }
     .await;

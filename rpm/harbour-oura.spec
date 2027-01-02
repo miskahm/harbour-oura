@@ -1,6 +1,6 @@
 Name:       harbour-oura
 Summary:    Private Oura Ring dashboard for Sailfish OS
-Version:    0.6.5
+Version:    0.7.0
 Release:    1
 Requires:   qml(Nemo.KeepAlive)
 # D-Bus library under AFL 2.1, see DBUS-COPYING.
@@ -51,6 +51,10 @@ rm -rf %{buildroot}
 %{_datadir}/harbour-oura/DBUS-COPYING
 
 %changelog
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.7.0-1
+- Configure and verify native ring features. Reduce history and Bluetooth overhead.
+* Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.6-1
+- Add cover measurements, Routes workout monitoring and capture diagnostics.
 * Sat Jan 02 2027 harbour-oura contributors <noreply@example.org> - 0.6.5-1
 - Sync automatically on launch, resume and hourly while running.
 - Show last ring charge, time asleep and live heart rate relative to maximum on the cover.

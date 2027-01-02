@@ -91,6 +91,7 @@ Page {
                 width: parent.width
                 text: qsTr("Demo mode")
                 description: qsTr("Use bundled sample data instead of your ring. No ring needed.")
+                enabled: !oura.busy
                 checked: oura.demoMode
                 // Invert the model, not the switch's checked state (Silica gotcha).
                 onClicked: oura.setDemoMode(!oura.demoMode)
@@ -111,6 +112,13 @@ Page {
                 text: qsTr("Last sync · %1").arg(Qt.formatDateTime(new Date(oura.lastSync), "ddd d MMM, hh:mm"))
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
+            }
+
+            Button {
+                objectName: "ringFeaturesButton"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Ring features")
+                onClicked: pageStack.push(Qt.resolvedUrl("FeaturesPage.qml"))
             }
 
             SectionTitle { text: qsTr("Activity") }
@@ -280,7 +288,7 @@ Page {
 
             Button {
                 text: qsTr("Forget ring")
-                enabled: !oura.busy && !oura.liveActive && (oura.ringAddress.length > 0 || oura.hasKey)
+                enabled: !oura.busy && !oura.liveActive && !oura.workoutActive && (oura.ringAddress.length > 0 || oura.hasKey)
                 onClicked: forgetDlg.open()
             }
 

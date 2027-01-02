@@ -154,8 +154,8 @@ mod tests {
     fn rolling_std_ddof_and_nan() {
         let x = [1.0f32, 3.0, f32::NAN, 5.0];
         let s = rolling_std(&x, 3, true, 2, 1);
-        assert!((s[0] - 1.4142135).abs() < 1e-6); // window [nan, 1, 3]
-        assert!((s[2] - 1.4142135).abs() < 1e-6); // window [3, nan, 5]
+        assert!((s[0] - std::f32::consts::SQRT_2).abs() < 1e-6); // window [nan, 1, 3]
+        assert!((s[2] - std::f32::consts::SQRT_2).abs() < 1e-6); // window [3, nan, 5]
         let p = rolling_std(&x, 3, true, 2, 0);
         assert!((p[0] - 1.0).abs() < 1e-6);
     }

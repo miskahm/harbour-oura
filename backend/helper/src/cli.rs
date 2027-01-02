@@ -21,6 +21,12 @@ pub enum Command {
         key_file: Option<PathBuf>,
         timeout: u64,
     },
+    Features {
+        address: String,
+        key_file: PathBuf,
+        changes: Vec<(u8, u8)>,
+        timeout: u64,
+    },
     Pair {
         address: String,
         key_file: PathBuf,
@@ -42,6 +48,7 @@ pub enum Command {
         days: u32,
     },
     LiveHr {
+        workout: bool,
         address: String,
         key_file: Option<PathBuf>,
         db: Option<PathBuf>,
@@ -65,10 +72,12 @@ commands:
   version
   scan       [--timeout N] [--name NEEDLE]
   info       --address ID [--key-file PATH] [--timeout N]
+  features   --address ID --key-file PATH [--changes JSON] [--timeout N]
   pair       --address ID --key-file PATH [--timeout N]
   sync       --address ID --key-file PATH --db PATH [--timeout N]
   summary    --db PATH [--tz-offset HOURS]
   hourly-hr  --db PATH [--tz-offset HOURS] [--days N]
+  workout-hr (same options as live-hr, saves to workout history)
   live-hr    --address ID [--key-file PATH] [--db PATH] [--seconds N] [--timeout N]
 
 --tz-offset is hours east of UTC (float, e.g. 2 or -5.5); --days 0 means all.
@@ -114,7 +123,7 @@ fn get<'a>(flags: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-fn require_str<'a>(flags: &'a [(String, String)], name: &str, cmd: &str) -> Result<String, HelperError> {
+fn require_str(flags: &[(String, String)], name: &str, cmd: &str) -> Result<String, HelperError> {
     let v = get(flags, name)
         .ok_or_else(|| bad(format!("{cmd} requires --{name}")))?
         .trim();
@@ -183,6 +192,23 @@ pub fn parse(args: &[String]) -> Result<Command, HelperError> {
                 timeout: parse_num(&f, "timeout", DEFAULT_CONNECT_TIMEOUT_SECS)?,
             })
         }
+        "features" => {
+            let f = parse_flags(rest, &["address", "key-file", "changes", "timeout"])?;
+            let changes: std::collections::BTreeMap<u8, u8> =
+                serde_json::from_str(get(&f, "changes").unwrap_or("{}"))
+                    .map_err(|_| bad("expected a JSON object of feature IDs and modes"))?;
+            for (&id, &mode) in &changes {
+                if mode > 1 || !oura_protocol::protocol::CAPTURE_FEATURES.iter().any(|f| f.0 == id) {
+                    return Err(bad("unsupported feature or mode"));
+                }
+            }
+            Ok(Command::Features {
+                address: require_str(&f, "address", "features")?,
+                key_file: req_path(&f, "key-file", "features")?,
+                changes: changes.into_iter().collect(),
+                timeout: parse_num(&f, "timeout", DEFAULT_CONNECT_TIMEOUT_SECS)?,
+            })
+        }
         "pair" => {
             let f = parse_flags(rest, &["address", "key-file", "timeout"])?;
             Ok(Command::Pair {
@@ -216,9 +242,10 @@ pub fn parse(args: &[String]) -> Result<Command, HelperError> {
                 days: parse_num(&f, "days", DEFAULT_HOURLY_DAYS)?,
             })
         }
-        "live-hr" => {
+        "live-hr" | "workout-hr" => {
             let f = parse_flags(rest, &["address", "key-file", "db", "seconds", "timeout"])?;
             Ok(Command::LiveHr {
+                workout: cmd == "workout-hr",
                 address: require_str(&f, "address", "live-hr")?,
                 key_file: opt_path(&f, "key-file")?,
                 db: opt_path(&f, "db")?,
@@ -400,6 +427,7 @@ mod tests {
         assert_eq!(
             parse_ok(&["live-hr", "--address", "AA"]),
             Command::LiveHr {
+                workout: false,
                 address: "AA".into(),
                 key_file: None,
                 db: None,
@@ -412,6 +440,7 @@ mod tests {
                 "live-hr", "--address", "AA", "--key-file", "/k", "--db", "/d.db", "--seconds", "10"
             ]),
             Command::LiveHr {
+                workout: false,
                 address: "AA".into(),
                 key_file: Some(PathBuf::from("/k")),
                 db: Some(PathBuf::from("/d.db")),
@@ -455,5 +484,16 @@ mod tests {
                 name: "Oura".into(),
             }
         );
+    }
+}
+
+#[test]
+fn capture_cli_is_read_only_by_default_and_rejects_unknown_modes() {
+    let parse_change = |s: &str| parse(&["features", "--address", "test", "--key-file", "/k",
+        "--changes", s].map(String::from));
+    assert!(matches!(parse_change("{}"), Ok(Command::Features { changes, .. }) if changes.is_empty()));
+    assert!(parse_change(r#"{"11":1,"3":1}"#).is_ok());
+    for invalid in [r#"{"3":2}"#, r#"{"0":1}"#, r#"{"4":true}"#, "null"] {
+        assert!(parse_change(invalid).is_err());
     }
 }

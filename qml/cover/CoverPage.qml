@@ -105,7 +105,7 @@ CoverBackground {
                 || (latestNight && (Format.isNum(latestNight.skin_temp)
                                     || Format.isNum(latestNight.spo2_mean)))) ids.push(1)
         if (activity) ids.push(2)
-        if (hasHeart) ids.push(3)
+        if (hasHeart || oura.liveActive) ids.push(3)
         return ids
     }
     property bool summaryEmpty: availableSlides.length === 0
@@ -124,7 +124,7 @@ CoverBackground {
                                : oura.demoMode ? Theme.secondaryHighlightColor
                                : Chart.colors.muted
 
-    property bool canSync: !oura.busy && !oura.liveActive && !oura.demoMode && oura.ringAddress.length > 0 && oura.hasKey
+    property bool canSync: !oura.busy && !oura.liveActive && !oura.workoutActive && !oura.demoMode && oura.ringAddress.length > 0 && oura.hasKey
 
     // --- helpers ------------------------------------------------------------
 
@@ -216,6 +216,7 @@ CoverBackground {
     }
 
     function heartValue() {
+        if (oura.liveActive && !root.hasLive) return "—"
         if (root.hasLive) {
             return Format.fmtInt(oura.liveBpm)
         }
@@ -232,6 +233,7 @@ CoverBackground {
     }
 
     function heartMeta() {
+        if (oura.liveActive && !root.hasLive) return qsTr("Measuring…")
         if (root.hasLive) {
             return qsTr("live")
         }
@@ -250,7 +252,7 @@ CoverBackground {
         id: rotateTimer
         interval: 15000
         repeat: true
-        running: oura.rotateCover && root.status === Cover.Active && root.slideCount > 1
+        running: !oura.liveActive && oura.rotateCover && root.status === Cover.Active && root.slideCount > 1
         onTriggered: root.changeSlide(1)
     }
 
@@ -640,14 +642,14 @@ CoverBackground {
 
                 Label {
                     width: parent.width
-                    visible: !root.hasHeart
+                    visible: !root.hasHeart && !oura.liveActive
                     text: qsTr("No heart-rate data yet")
                     color: Chart.colors.muted
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
                 Row {
-                    visible: root.hasHeart
+                    visible: root.hasHeart || oura.liveActive
                     spacing: Theme.paddingSmall / 2
 
                     Label {
@@ -699,7 +701,13 @@ CoverBackground {
         }
     }
 
-    // Active-cover actions: cycle the card, and sync when a ring is paired.
+    function measure() {
+        if (!canSync) return
+        preferredSlide = 3
+        oura.startLiveHr(30)
+    }
+
+    // Keep three actions on paired covers. Next wraps through every card.
     CoverActionList {
         enabled: root.status === Cover.Active && !root.canSync
         iconBackground: true
@@ -720,8 +728,8 @@ CoverBackground {
         iconBackground: true
 
         CoverAction {
-            iconSource: "image://theme/icon-cover-previous"
-            onTriggered: root.advanceManually(-1)
+            iconSource: "image://theme/icon-cover-favorite"
+            onTriggered: root.measure()
         }
 
         CoverAction {

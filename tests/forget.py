@@ -135,7 +135,7 @@ if sys.argv[1] == "--phone":
     sys.exit(0)
 
 
-for mode in ("paired", "denied", "absent", "off", "wrong", "ambiguous", "keyOnly", "recovery", "scheduler"):
+for mode in ("paired", "denied", "absent", "off", "wrong", "ambiguous", "keyOnly", "recovery", "scheduler", "workout"):
     calls.clear()
     env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"],
                OURA_TEST_BUS="1", XDG_DATA_HOME=str(Path(sys.argv[1]).parent / mode))

@@ -24,7 +24,7 @@ Item {
 
     function attempt() {
         if (!eligible) return
-        if (oura.busy || oura.liveActive) {
+        if (oura.busy || oura.liveActive || oura.workoutActive) {
             pending = true
             return
         }
@@ -36,7 +36,7 @@ Item {
     // owns the ring, without a polling timer.
     Timer {
         interval: 1500
-        running: scheduler.pending && scheduler.eligible && !oura.busy && !oura.liveActive
+        running: scheduler.pending && scheduler.eligible && !oura.busy && !oura.liveActive && !oura.workoutActive
         onTriggered: scheduler.attempt()
     }
     BackgroundJob {
@@ -48,7 +48,7 @@ Item {
             try { scheduler.attempt() } finally { hourly.finished() }
         }
     }
-    KeepAlive { enabled: scheduler.holding }
+    KeepAlive { enabled: scheduler.holding || oura.liveActive || oura.workoutActive }
     Timer {
         interval: 180000
         running: scheduler.holding

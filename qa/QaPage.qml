@@ -9,7 +9,7 @@ import Sailfish.Silica 1.0
 Page {
     id: qa
 
-    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "MenuPage.qml", "SettingsPage.qml", "TagsPage.qml", "TrendsPage.qml", "SyncPage.qml"]
+    property var targets: ["OverviewPage.qml", "HistoryPage.qml", "RingPage.qml", "MenuPage.qml", "SettingsPage.qml", "FeaturesPage.qml", "TagsPage.qml", "TrendsPage.qml", "SyncPage.qml"]
     property int state: 0
     QuickTest.TestEvent { id: events }
 
@@ -322,6 +322,11 @@ Page {
     property int featureStep: 0
 
     function checkFeatures(p) {
+        if (currentName === "FeaturesPage.qml" && !p.loaded) {
+            if (p.paired) log("SENSOR_ERROR expected isolated test data");
+            p.reset({"2":1,"3":0,"4":0,"8":1,"11":0,"13":null});
+            return true;
+        }
         if (currentName === "SettingsPage.qml") {
             if (featureStep === 0) {
                 tap(findNamed(p, "autoSyncSwitch"));

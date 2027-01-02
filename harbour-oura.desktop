@@ -11,3 +11,4 @@ Categories=Utility;
 Permissions=Bluetooth;Documents
 OrganizationName=harbour-oura
 ApplicationName=harbour-oura
+ExecDBus=harbour-oura

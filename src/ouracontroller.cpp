@@ -15,7 +15,6 @@
 #include <QRegExp>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <QTextStream>
 #include <QTimer>
 
 namespace {
@@ -142,17 +141,34 @@ QString OuraController::compactJson(const QJsonObject &object)
 OuraController::OuraController(QObject *parent)
     : QObject(parent)
 {
+    m_retry.setInterval(10000);
+    connect(&m_retry, &QTimer::timeout, this, &OuraController::tryWorkout);
+    m_stale.setSingleShot(true);
+    connect(&m_stale, &QTimer::timeout, this, [this] {
+        setLiveBpm(0);
+        setLiveIbiMs(0);
+    });
+    m_watchdog.setSingleShot(true);
+    connect(&m_watchdog, &QTimer::timeout, this, &OuraController::endStream);
+    m_forceStop.setSingleShot(true);
+    connect(&m_forceStop, &QTimer::timeout, this, [this] {
+        if (m_liveProcess) m_liveProcess->kill();
+    });
 }
 
 OuraController::~OuraController()
 {
     if (m_process) {
+        disconnect(m_process, nullptr, this, nullptr);
         m_process->kill();
         m_process->deleteLater();
         m_process = nullptr;
     }
     if (m_liveProcess) {
-        m_liveProcess->kill();
+        disconnect(m_liveProcess, nullptr, this, nullptr);
+        m_workoutActive = false;
+        m_liveProcess->terminate();
+        if (!m_liveProcess->waitForFinished(2500)) m_liveProcess->kill();
         m_liveProcess->deleteLater();
         m_liveProcess = nullptr;
     }
@@ -240,7 +256,8 @@ bool OuraController::saveSettings()
 
     QSaveFile f(settingsPath());
     const QByteArray bytes = QJsonDocument(o).toJson(QJsonDocument::Indented);
-    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
+    if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+            || f.write(bytes) != bytes.size() || !f.commit()) {
         setErrorText(tr("Could not save settings."));
         return false;
     }
@@ -493,6 +510,15 @@ void OuraController::setLiveIbiMs(int ibiMs)
 
 void OuraController::enqueueTask(const HelperTask &task)
 {
+    // Only the newest pending history window matters. Never coalesce ring writes.
+    if (task.args.value(0) == "hourly-hr") {
+        for (auto &pending : m_queue) {
+            if (pending.args.value(0) == "hourly-hr") {
+                pending = task;
+                return;
+            }
+        }
+    }
     m_queue.append(task);
     pumpQueue();
 }
@@ -505,24 +531,20 @@ void OuraController::pumpQueue()
     m_currentTask = m_queue.takeFirst();
     m_resultDelivered = false;
     m_outBuf.clear();
-    m_errBuf.clear();
-
-    setBusy(true);
-    setBusyText(m_currentTask.busyText);
+    m_outputOverflow = false;
 
     QProcess *proc = new QProcess(this);
     m_process = proc;
+    setBusy(true);
+    setBusyText(m_currentTask.busyText);
 
     connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
-        if (m_outBuf.size() < kMaxHelperOutput) {
-            m_outBuf += proc->readAllStandardOutput();
-        }
+        const auto chunk = proc->readAllStandardOutput();
+        if (chunk.size() > kMaxHelperOutput - m_outBuf.size()) m_outputOverflow = true;
+        if (!m_outputOverflow) m_outBuf.append(chunk);
     });
-    connect(proc, &QProcess::readyReadStandardError, this, [this, proc]() {
-        if (m_errBuf.size() < kMaxHelperOutput) {
-            m_errBuf += proc->readAllStandardError();
-        }
-    });
+    // Drain diagnostics without persisting Bluetooth identifiers or raw events.
+    proc->setStandardErrorFile(QProcess::nullDevice());
     // NOTE: QProcess::errorOccurred only exists since Qt 5.14; Sailfish 5.2
     // ships Qt 5.6 where the signal is still called `error`. The static_cast
     // keeps this compiling on both (and silences 5.15 overload quirks).
@@ -534,6 +556,7 @@ void OuraController::pumpQueue()
                                       QStringLiteral("Helper could not start (%1). Is the helper "
                                                      "installed? Looked for: %2")
                                               .arg(proc->errorString(), QCoreApplication::applicationFilePath()));
+                    handleQueueProcessFinished(proc, -1, QProcess::CrashExit);
                 }
             });
     connect(proc, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
@@ -567,16 +590,12 @@ void OuraController::handleQueueProcessFinished(QProcess *proc, int exitCode,
     if (!m_resultDelivered) {
         m_resultDelivered = true;
 
-        // Helper diagnostics go to stderr; forward them to debug.log.
-        if (!m_errBuf.isEmpty()) {
-            qWarning().noquote()
-                << "helper stderr:" << QString::fromUtf8(m_errBuf).trimmed();
-        }
-
         QJsonObject data;
         QString error;
-        bool ok = parseEnvelope(m_outBuf, &data, &error);
-        if (status == QProcess::CrashExit) {
+        bool ok = !m_outputOverflow && parseEnvelope(m_outBuf, &data, &error);
+        if (m_outputOverflow) {
+            error = tr("Helper output exceeded the size limit.");
+        } else if (status == QProcess::CrashExit) {
             ok = false;
             error = QStringLiteral("Helper crashed (exit %1)").arg(exitCode);
         } else if (!ok && exitCode != 0 &&
@@ -592,11 +611,12 @@ void OuraController::handleQueueProcessFinished(QProcess *proc, int exitCode,
         m_process = nullptr;
     }
 
-    // Chain: queued follow-ups (e.g. sync -> summary/hourly/info) keep busy true.
+    // Keep busy true across queued follow-ups.
     pumpQueue();
     if (!m_process) {
         setBusy(false);
         setBusyText(QString());
+        if (m_workoutActive) QTimer::singleShot(0, this, &OuraController::tryWorkout);
     }
 }
 
@@ -752,6 +772,20 @@ void OuraController::initialize()
         runSummaryTask();
         runHourlyTask();
     }
+
+    // Routes owns its Sailjail name exclusively while recording. A crash
+    // releases the name just like a pause. Also handle activation mid-run.
+    auto bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        const QString name = "harbour-routes.harbour-routes";
+        auto watcher = new QDBusServiceWatcher(name, bus,
+            QDBusServiceWatcher::WatchForOwnerChange, this);
+        connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &, const QString &owner) {
+            setWorkoutActive(!owner.isEmpty());
+        });
+        setWorkoutActive(bus.interface()->isServiceRegistered(name).value());
+    }
 }
 
 void OuraController::refreshSummary()
@@ -786,6 +820,7 @@ void OuraController::refreshHourlyHr()
 
 void OuraController::scanRings()
 {
+    if (m_busy || m_demoMode || m_liveActive || m_workoutActive) return;
     setErrorText(QString());
     HelperTask task;
     setScanResultsJson(QStringLiteral("{}"));
@@ -809,6 +844,7 @@ void OuraController::scanRings()
 
 void OuraController::pairRing(const QString &address, const QString &name)
 {
+    if (m_busy || m_demoMode || m_liveActive || m_workoutActive) return;
     setErrorText(QString());
     const QString addr = address.trimmed();
     if (addr.isEmpty()) {
@@ -849,12 +885,44 @@ void OuraController::pairRing(const QString &address, const QString &name)
 
 void OuraController::refreshInfo()
 {
+    if (m_busy || m_demoMode || m_liveActive || m_workoutActive) return;
     setErrorText(QString());
     if (m_ringAddress.isEmpty()) {
         setErrorText(QStringLiteral("Scan and pair your ring first"));
         return;
     }
     runInfoTask();
+}
+
+void OuraController::configureFeatures(const QVariantMap &changes)
+{
+    if (m_busy || m_liveActive || m_workoutActive || m_demoMode ||
+            m_ringAddress.isEmpty() || !keyFileUsable()) {
+        setErrorText(tr("Wait for a paired, idle ring."));
+        return;
+    }
+    setErrorText({});
+    setInfoText({});
+    HelperTask task;
+    const bool writing = !changes.isEmpty();
+    task.busyText = writing ? tr("Applying ring features…") : tr("Reading ring features…");
+    task.args << "features" << "--address" << m_ringAddress << "--key-file" << keyPath()
+              << "--timeout" << "20";
+    if (writing)
+        task.args << "--changes" << compactJson(QJsonObject::fromVariantMap(changes));
+    task.onResult = [this, writing](bool ok, const QJsonObject &data, const QString &error) {
+        if (m_demoMode) return;
+        const auto modes = data.value("modes").toObject().toVariantMap();
+        if (!ok || modes.isEmpty()) {
+            setErrorText(writing ? tr("Some changes may have applied. Read the ring again. %1").arg(error)
+                                 : (error.isEmpty() ? tr("No feature data returned.") : error));
+            emit featuresRead({});
+            return;
+        }
+        if (writing) setInfoText(tr("Ring changes verified."));
+        emit featuresRead(modes);
+    };
+    enqueueTask(task);
 }
 
 void OuraController::setAutoSync(bool enabled)
@@ -867,7 +935,7 @@ void OuraController::setAutoSync(bool enabled)
 
 bool OuraController::syncIfDue()
 {
-    if (!m_autoSync || m_demoMode || m_busy || m_liveActive || m_ringAddress.isEmpty()
+    if (!m_autoSync || m_demoMode || m_busy || m_liveActive || m_workoutActive || m_ringAddress.isEmpty()
             || !m_hasKey || !keyFileUsable()) return false;
     // In-memory throttle only. Each new app launch gets a fresh attempt.
     const auto now = QDateTime::currentMSecsSinceEpoch();
@@ -879,7 +947,7 @@ bool OuraController::syncIfDue()
 
 void OuraController::syncNow()
 {
-    if (m_busy || m_liveActive || m_demoMode) return;
+    if (m_busy || m_liveActive || m_workoutActive || m_demoMode) return;
     setErrorText(QString());
     if (m_ringAddress.isEmpty()) {
         setErrorText(QStringLiteral("Scan and pair your ring first"));
@@ -930,6 +998,7 @@ void OuraController::startSync(bool automatic)
 
 bool OuraController::saveAuthKey(const QString &hex)
 {
+    if (m_busy || m_liveActive || m_workoutActive || m_demoMode) return false;
     setErrorText(QString());
     const QString trimmed = hex.trimmed();
     if (!isValidHexKey(trimmed)) {
@@ -942,10 +1011,9 @@ bool OuraController::saveAuthKey(const QString &hex)
         setErrorText(QStringLiteral("Cannot write key file: %1").arg(f.errorString()));
         return false;
     }
-    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner); // 0600
-    QTextStream ts(&f);
-    ts << trimmed.toLower() << '\n';
-    if (!f.commit()) {
+    const auto bytes = trimmed.toLower().toLatin1() + '\n';
+    if (!f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+            || f.write(bytes) != bytes.size() || !f.commit()) {
         setErrorText(QStringLiteral("Cannot save key file: %1").arg(f.errorString()));
         return false;
     }
@@ -1030,7 +1098,7 @@ bool OuraController::removeStaleBond(const QString &id)
 
 bool OuraController::forgetRing()
 {
-    if (m_busy || m_liveActive) {
+    if (m_busy || m_liveActive || m_workoutActive) {
         setErrorText(tr("Wait for the current ring operation to finish."));
         return false;
     }
@@ -1057,6 +1125,27 @@ bool OuraController::forgetRing()
     return true;
 }
 
+void OuraController::setWorkoutActive(bool active)
+{
+    if (active == m_workoutActive || (active && (m_demoMode || !m_hasKey || m_ringAddress.isEmpty()))) return;
+    m_workoutActive = active;
+    emit workoutActiveChanged();
+    if (active) {
+        m_retry.start();
+        tryWorkout();
+    } else {
+        m_retry.stop();
+        if (m_workoutStream) endStream();
+    }
+}
+
+void OuraController::tryWorkout()
+{
+    if (m_workoutActive && !m_liveActive && !m_busy && !m_demoMode
+            && m_hasKey && !m_ringAddress.isEmpty())
+        startLiveHr(30);
+}
+
 void OuraController::startLiveHr(int seconds)
 {
     setErrorText(QString());
@@ -1069,9 +1158,10 @@ void OuraController::startLiveHr(int seconds)
         return;
     }
 
-    stopLiveHr(); // never run two live streams
-
-    const int secs = qBound(5, seconds, 120);
+    if (m_demoMode || !keyFileUsable() || m_liveActive ||
+            (m_liveProcess && m_liveProcess->state() != QProcess::NotRunning)) return;
+    m_workoutStream = m_workoutActive;
+    const int secs = m_workoutStream ? 3600 : qBound(5, seconds, 120);
 
     if (!m_liveProcess) {
         m_liveProcess = new QProcess(this);
@@ -1084,12 +1174,7 @@ void OuraController::startLiveHr(int seconds)
                 processLiveLine(line);
             }
         });
-        connect(m_liveProcess, &QProcess::readyReadStandardError, this, [this]() {
-            const QByteArray err = m_liveProcess->readAllStandardError();
-            if (!err.isEmpty()) {
-                qWarning().noquote() << "live-hr stderr:" << QString::fromUtf8(err).trimmed();
-            }
-        });
+        m_liveProcess->setStandardErrorFile(QProcess::nullDevice());
         connect(m_liveProcess,
                 static_cast<void (QProcess::*)(QProcess::ProcessError)>(&QProcess::error),
                 this, [this](QProcess::ProcessError e) {
@@ -1102,8 +1187,14 @@ void OuraController::startLiveHr(int seconds)
         connect(m_liveProcess,
                 static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
                 this, [this](int exitCode, QProcess::ExitStatus status) {
+                    m_forceStop.stop();
+                    m_watchdog.stop();
+                    m_stale.stop();
+                    const bool refresh = m_workoutStream && !m_workoutActive && !m_demoMode;
+                    m_workoutStream = false;
                     setLiveActive(false);
                     m_liveBuffer.clear();
+                    if (refresh && QFile::exists(dbPath())) runHourlyTask();
                     if (status == QProcess::CrashExit) {
                         qWarning() << "live-hr crashed, exit code" << exitCode;
                     }
@@ -1111,7 +1202,7 @@ void OuraController::startLiveHr(int seconds)
     }
 
     QStringList args;
-    args << QStringLiteral("live-hr")
+    args << (m_workoutStream ? QStringLiteral("workout-hr") : QStringLiteral("live-hr"))
          << QStringLiteral("--address") << m_ringAddress;
     if (keyFileUsable()) {
         args << QStringLiteral("--key-file") << keyPath();
@@ -1126,17 +1217,21 @@ void OuraController::startLiveHr(int seconds)
     setLiveActive(true);
     qInfo() << "startLiveHr:" << secs << "seconds";
     startHelper(m_liveProcess, args);
+    m_watchdog.start(75000);
 }
 
 void OuraController::stopLiveHr()
 {
-    if (m_liveProcess &&
-        (m_liveProcess->state() == QProcess::Running ||
-         m_liveProcess->state() == QProcess::Starting)) {
-        m_liveProcess->kill(); // finishing handler resets liveActive; no error set
+    setWorkoutActive(false); // manual stop opts out until the next resume
+    endStream();
+}
+
+void OuraController::endStream()
+{
+    if (m_liveProcess && m_liveProcess->state() != QProcess::NotRunning && !m_forceStop.isActive()) {
+        m_liveProcess->terminate();
+        m_forceStop.start(3000);
     }
-    setLiveActive(false);
-    m_liveBuffer.clear();
 }
 
 void OuraController::clearError()
@@ -1147,8 +1242,13 @@ void OuraController::clearError()
 void OuraController::setDemoMode(bool enabled)
 {
     setErrorText(QString());
+    if (enabled == m_demoMode) return;
+    if (enabled) stopLiveHr();
     setDemoModeProperty(enabled);
-    saveSettings();
+    if (!saveSettings()) {
+        setDemoModeProperty(!enabled);
+        return;
+    }
 
     if (enabled) {
         loadDemoSummary();
@@ -1171,7 +1271,7 @@ void OuraController::setRotateCover(bool enabled)
 {
     if (m_rotateCover != enabled) {
         m_rotateCover = enabled;
-        saveSettings();
+        if (!saveSettings()) m_rotateCover = !enabled;
         emit rotateCoverChanged();
     }
 }
@@ -1179,8 +1279,9 @@ void OuraController::setRotateCover(bool enabled)
 void OuraController::setStepGoal(int steps)
 {
     if (steps > 0 && steps != m_stepGoal) {
+        const auto old = m_stepGoal;
         m_stepGoal = steps;
-        saveSettings();
+        if (!saveSettings()) m_stepGoal = old;
         emit stepGoalChanged();
     }
 }
@@ -1188,8 +1289,14 @@ void OuraController::setStepGoal(int steps)
 void OuraController::setHourlyDays(int days)
 {
     setErrorText(QString());
-    setHourlyDaysProperty(qBound(1, days, 90));
-    saveSettings();
+    const int next = qBound(1, days, 90);
+    if (m_hourlyDays == next) return;
+    const int old = m_hourlyDays;
+    setHourlyDaysProperty(next);
+    if (!saveSettings()) {
+        setHourlyDaysProperty(old);
+        return;
+    }
     refreshHourlyHr();
 }
 
@@ -1202,12 +1309,14 @@ void OuraController::processLiveLine(const QByteArray &line)
     QJsonParseError perr;
     const QJsonDocument doc = QJsonDocument::fromJson(trimmed, &perr);
     if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
-        qWarning() << "live-hr: unparseable line:" << QString::fromUtf8(trimmed);
+        qWarning() << "live-hr: invalid response";
         return;
     }
     const QJsonObject obj = doc.object();
     const QString type = obj.value(QStringLiteral("type")).toString();
     if (type == QLatin1String("sample")) {
+        m_stale.start(10000);
+        m_watchdog.start(45000);
         setLiveBpm(obj.value(QStringLiteral("bpm")).toInt());
         setLiveIbiMs(obj.value(QStringLiteral("ibi_ms")).toInt());
     } else if (type == QLatin1String("error")) {
@@ -1215,8 +1324,7 @@ void OuraController::processLiveLine(const QByteArray &line)
         if (msg.isEmpty()) {
             msg = QStringLiteral("Live heart rate failed");
         }
-        setErrorText(msg);
-        setLiveActive(false);
+        setErrorText(msg); // finished releases the ring after the helper disconnects
     } else if (type == QLatin1String("done")) {
         setInfoText(QStringLiteral("Live heart rate ended (%1 samples)")
                         .arg(obj.value(QStringLiteral("samples")).toInt()));

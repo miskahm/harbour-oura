@@ -116,6 +116,7 @@ pub(crate) mod mock {
         tx: broadcast::Sender<Vec<u8>>,
         responses: Mutex<HashMap<String, Vec<Vec<u8>>>>,
         writes: Mutex<Vec<Vec<u8>>>,
+        pub echo_modes: bool,
     }
 
     impl MockTransport {
@@ -125,6 +126,7 @@ pub(crate) mod mock {
                 tx,
                 responses: Mutex::new(HashMap::new()),
                 writes: Mutex::new(Vec::new()),
+                echo_modes: false,
             }
         }
 
@@ -145,6 +147,11 @@ pub(crate) mod mock {
     impl Transport for MockTransport {
         async fn write(&self, data: &[u8]) -> Result<()> {
             self.writes.lock().unwrap().push(data.to_vec());
+            if self.echo_modes {
+                if let [0x2f, 3, 0x22, id, mode] = data {
+                    self.on(&format!("2f0220{id:02x}"), &[&format!("2f0621{id:02x}{mode:02x}000000")]);
+                }
+            }
             let key = hex::encode(data);
             if let Some(frames) = self.responses.lock().unwrap().get(&key) {
                 for f in frames {

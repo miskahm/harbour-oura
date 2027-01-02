@@ -1730,6 +1730,31 @@ mod tests {
     }
 
     #[test]
+    fn raw_ibi_all_bit_positions_and_fast_tail() {
+        // Independent encoder: six high bytes, six amplitude/parity pairs,
+        // six packed two-bit remainders and a shift nibble.
+        assert!(decode_ibi_amplitude(&[0; 13]).is_none());
+        for base in (0..2048u16).step_by(8) {
+            for offset in 0..8 {
+                let mut bytes = [0u8; 14];
+                let mut lows = 0u16;
+                let mut expected = Vec::new();
+                for i in 0..6 {
+                    let ms = base + (offset + i as u16) % 8;
+                    bytes[i] = (ms / 8) as u8;
+                    bytes[6+i] = (2 * (i+1)) as u8 + (ms % 2) as u8;
+                    lows = lows * 4 + (ms % 8) / 2;
+                    expected.push(ms);
+                }
+                bytes[12..].copy_from_slice(&(lows * 16 + 7).to_be_bytes());
+                let v = decode_ibi_amplitude(&bytes).unwrap();
+                assert_eq!(v["ibi_ms"], serde_json::json!(expected));
+                assert_eq!(v["amplitude"], serde_json::json!([1, 2, 3, 4, 5, 6]));
+            }
+        }
+    }
+
+    #[test]
     fn decodes_hrv_event() {
         // 3 samples: (hr=60,rmssd=40), (hr=62,rmssd=45), (hr=58,rmssd=50)
         let body = [60u8, 40, 62, 45, 58, 50];

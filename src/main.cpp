@@ -5,6 +5,7 @@
 extern "C" int oura_helper_main();
 
 #include <QDateTime>
+#include <QtDBus/QtDBus>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -15,6 +16,7 @@ extern "C" int oura_helper_main();
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
+#include <sys/stat.h>
 #include <sailfishapp.h>
 
 #include "ouracontroller.h"
@@ -35,7 +37,9 @@ void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QStrin
     std::fprintf(stderr, "%c %s\n", lvl, msg.toLocal8Bit().constData());
 
     QFile f(path);
-    if (f.open(QIODevice::Append | QIODevice::WriteOnly)) {
+    const auto mode = f.size() >= 512 * 1024 ? QIODevice::Truncate : QIODevice::Append;
+    if (f.open(mode | QIODevice::WriteOnly) &&
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)) {
         QTextStream ts(&f);
         ts << QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss.zzz"))
            << ' ' << QChar(lvl) << ' ' << msg << '\n';
@@ -46,6 +50,7 @@ void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QStrin
 
 int main(int argc, char *argv[])
 {
+    umask(0077);
     if (argc > 1 && std::strcmp(argv[1], "--oura-helper") == 0)
         return oura_helper_main();
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
@@ -60,6 +65,8 @@ int main(int argc, char *argv[])
     // Heap-allocated, parented to the app; exposed to QML as "oura".
     OuraController *controller = new OuraController(app.data());
 
+    auto session = QDBusConnection::sessionBus();
+    session.registerService("harbour-oura.harbour-oura");
     Exchange exchange(true);
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("oura"), controller);

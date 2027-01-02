@@ -61,7 +61,7 @@ for demo in true false; do
     if grep -Eq '^[WCF] |QA (.*ERROR|.*TIMEOUT|.*FAILED|PAGE_NOT_ACTIVE|TICK_BUDGET_EXCEEDED)' "$log"; then exit 1; fi
     grep -q 'QA FEATURES_OK' "$log"
     grep -q "QA FORGET_WARNING_OK" "$log"
-    for page in MenuPage.qml TrendsPage.qml TagsPage.qml HistoryPage.qml RingPage.qml SettingsPage.qml SyncPage.qml; do
+    for page in MenuPage.qml TrendsPage.qml TagsPage.qml HistoryPage.qml RingPage.qml SettingsPage.qml FeaturesPage.qml SyncPage.qml; do
         grep -Fq "QA PAGE $page inspected=" "$log"
     done
     if [ "$demo" = true ]; then

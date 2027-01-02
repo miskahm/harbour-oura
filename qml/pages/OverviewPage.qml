@@ -333,7 +333,7 @@ Page {
 
                     Button {
                         text: qsTr("Sync now")
-                        enabled: !oura.demoMode && !oura.liveActive && !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
+                        enabled: !oura.demoMode && !oura.liveActive && !oura.workoutActive && !oura.busy && oura.ringAddress.length > 0 && oura.hasKey
                         onClicked: oura.syncNow()
                     }
 
@@ -655,9 +655,9 @@ Page {
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: !oura.demoMode && oura.ringAddress.length > 0
-                    enabled: oura.liveActive || !oura.busy
-                    text: oura.liveActive ? qsTr("Stop measuring") : qsTr("Measure for 30 s")
-                    onClicked: oura.liveActive ? oura.stopLiveHr() : oura.startLiveHr(30)
+                    enabled: oura.liveActive || oura.workoutActive || (!oura.busy && oura.hasKey)
+                    text: oura.workoutActive ? qsTr("Stop workout HR") : oura.liveActive ? qsTr("Stop measuring") : qsTr("Measure for 30 s")
+                    onClicked: (oura.liveActive || oura.workoutActive) ? oura.stopLiveHr() : oura.startLiveHr(30)
                 }
             }
         }

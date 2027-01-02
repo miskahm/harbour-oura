@@ -39,7 +39,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-use crate::ring_time::RingClock;
+use crate::ring_time::ClockBuilder;
 use oura_store::storage::Store;
 
 /// Physiologically plausible range for a wrist/finger PPG beat estimate. The same
@@ -142,22 +142,20 @@ pub fn hr_bins(
     anyhow::ensure!(tz.is_finite() && (-24.0..=24.0).contains(&tz), "invalid UTC offset");
     let span = minutes as i64 * 60;
     let store = Store::open_read_only(db).context("opening DB")?;
-    let events = store.decoded_events().context("reading events")?;
-    if events.is_empty() {
-        return Ok(
-            json!({ "tz_offset": tz, "minutes": minutes, "bins": [], "latest": Value::Null }),
-        );
-    }
-    let clock = RingClock::from_events(&events);
+    let mut clock = ClockBuilder::default();
+    let mut events = Vec::new();
+    store.visit_heart_history(|ds, tag, json, captured| {
+        clock.push(ds, tag, json, captured);
+        if matches!(tag, 0x5d | 0x80) {
+            events.push((ds, tag, json.to_owned(), captured));
+        }
+    }).context("reading heart rate history")?;
+    let clock = clock.finish();
 
     let mut bins: BTreeMap<i64, Bar> = BTreeMap::new();
     let mut latest: Option<(f64, f64)> = None; // (unix, bpm)
 
     for (ds, tag, jstr, cu) in &events {
-        let name = oura_protocol::events::event_name(*tag);
-        if !matches!(name, "green_ibi_quality_event" | "hrv_event") {
-            continue;
-        }
         let Ok(v) = serde_json::from_str::<Value>(jstr) else {
             continue;
         };
@@ -167,7 +165,7 @@ pub fn hr_bins(
         // hrv_event packs `interval_min`-minute averages that walk back from the
         // event's ring timestamp (its last sample); green beat estimates all share
         // the stamp (step 0). See `packed_series`.
-        let is_avg = name == "hrv_event";
+        let is_avg = *tag == 0x5d;
         let step_ds = if is_avg { crate::hrv_step_ds(&v) } else { 0 };
         for (sample_ds, bpm) in crate::packed_series(*ds, bpms, step_ds) {
             if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
@@ -179,11 +177,19 @@ pub fn hr_bins(
             if is_avg {
                 bar.averages += 1;
             }
-            if !is_avg && latest.map_or(true, |(current, _)| at > current) {
+            if !is_avg && latest.is_none_or(|(current, _)| at > current) {
                 latest = Some((at, bpm));
             }
         }
     }
+
+    // Live exercise samples use the phone clock. Keep them out of the
+    // synchronized latest value and the nightly HR/HRV calculations.
+    store.visit_workout_readings(|unix, bpm| {
+        if (MIN_BPM..=MAX_BPM).contains(&bpm) {
+            bins.entry(bucket_start(unix as f64, tz, span)).or_default().add(bpm);
+        }
+    })?;
 
     if days > 0 {
         if let Some(newest) = bins.keys().next_back().copied() {
@@ -316,6 +322,21 @@ mod tests {
         assert_eq!(bar.percentile(95.0), 95.0);
         assert_eq!(bar.min, 1.0);
         assert_eq!(bar.max, 100.0);
+    }
+
+    #[test]
+    fn only_workout_samples_enter_history_without_ring_events() {
+        let db = std::env::temp_dir().join(format!("oura-workout-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        let store = Store::open(&db).unwrap();
+        store.insert_reading("test", "heart_rate_workout", 121.0, "bpm").unwrap();
+        store.insert_reading("test", "heart_rate_live", 72.0, "bpm").unwrap();
+        drop(store);
+        let result = hourly_hr(&db, 0, 1).unwrap();
+        assert_eq!(result["hours"][0]["median"], 121.0);
+        assert_eq!(result["hours"][0]["count"], 1);
+        assert!(result["latest"].is_null());
+        std::fs::remove_file(db).unwrap();
     }
 
     /// End to end over a real store: three sources, three hours, one bar each.
